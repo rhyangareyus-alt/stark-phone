@@ -19,10 +19,11 @@ const COMMANDS = [
   { w: "here", say: "", how: "", alias: [] },
   { w: "delete", say: "delete", how: "Point at a piece. With nothing under your finger it deletes the selection.", alias: ["remove"] },
   { w: "undo", say: "undo", how: "Takes back the last change on this board.", alias: [] },
-  { w: "add", say: "add", how: "New piece where you point.", alias: [] },
+  { w: "add", say: "add \u2026", how: "Point, say add and the unit, then pause. \u201cadd third squad\u201d, \u201cadd enemy mortar team\u201d, \u201cadd scout platoon HQ\u201d. Plain add drops a squad.", alias: [] },
   { w: "combine", say: "merge", how: "Select two or more first. They join into one piece, one echelon up.", alias: ["combine"] },
   { w: "break out", say: "break out", how: "Point at a merged piece. Its pieces come back.", alias: ["break it out", "breakout", "break"] },
-  { w: "note", say: "label \u2026", how: "Point, say label, then your words. A short pause finishes it.", alias: ["note"] },
+  { w: "tag", say: "tag \u2026", how: "Point at a piece, say tag and your words. The tag rides with the piece when it moves.", alias: ["label", "tack"] },
+  { w: "note", say: "note \u2026", how: "Point anywhere, say note and your words. The card stays right where you pointed.", alias: ["no (while pointing at a piece)"] },
   { w: "draw", say: "draw \u2026 stop", how: "Say draw, trace with your finger, say stop. Dotted route.", alias: [] },
   { w: "stop", say: "", how: "", alias: [] },
   { w: "zoom in", say: "zoom in", how: "Zooms toward where you point.", alias: [] },
@@ -31,9 +32,9 @@ const COMMANDS = [
   { w: "stark off", say: "Stark off", how: "Back to the logo. Then stop mirroring. Hold the logo to get back here.", alias: ["start off", "stock off", "star off", "stark of", "starck off"] },
 ];
 const CMDS = [];
-for (const c of COMMANDS) { CMDS.push([c.say && !c.say.includes("\u2026") ? c.say.toLowerCase() : c.w, c.w]); for (const a of c.alias) CMDS.push([a, c.w]); }
+for (const c of COMMANDS) { CMDS.push([c.say && !c.say.includes("\u2026") ? c.say.toLowerCase() : c.w, c.w]); for (const a of c.alias) if (!a.includes("(")) CMDS.push([a, c.w]); }
 if (!CMDS.some(([w]) => w === "merge")) CMDS.push(["merge", "combine"]);
-CMDS.push(["label", "note"], ["here", "here"], ["stop", "stop"], ["whole view", "reset view"]);
+CMDS.push(["note", "note"], ["here", "here"], ["stop", "stop"], ["whole view", "reset view"]);
 CMDS.sort((a, b) => b[0].length - a[0].length);         // longest phrase wins ("break out" before "break")
 
 // ---------------------------------------------------------------- board library (pre-staged on the phone)
@@ -150,7 +151,7 @@ function freshBoard(id) {
 }
 const curB = () => (typeof ST.scene === "number" ? ST.B[ST.show[ST.scene]] : null);
 const toB = (B, x, y) => [(x - W / 2) / B.view.s + B.view.cx, (y - H / 2) / B.view.s + B.view.cy];
-const SIZE = { sqd: [76, 52], plt: [92, 62], co: [92, 62], "": [60, 50] };
+const SIZE = { team: [70, 48], sqd: [76, 52], sec: [84, 56], plt: [92, 62], co: [92, 62], bn: [92, 62], "": [60, 50] };
 function dims(p) { if (p.side === "h") return [60, 56]; const s = SIZE[p.ech] || SIZE.plt; return p.group ? [108, 70] : s; }
 function pieceAt(B, x, y, near = 0) {
   if (!B) return null; const [bx, by] = toB(B, x, y), ps = lib(B.id).ps || 1; let best = null;
@@ -195,19 +196,23 @@ function chip(c, p, o = {}) {
     glass(c, -w / 2 - 12, -h / 2 - 12, w + 24, h + 24, 18, !o.ghost);
     c.fillStyle = "rgba(18,124,134,.08)"; c.fillRect(-w / 2, -h / 2, w, h);
     c.strokeStyle = col; c.lineWidth = 4; c.strokeRect(-w / 2, -h / 2, w, h);
-    c.beginPath(); c.moveTo(-w / 2, -h / 2); c.lineTo(w / 2, h / 2); c.moveTo(w / 2, -h / 2); c.lineTo(-w / 2, h / 2); c.stroke();
+    entMark(c, p.ent || "inf", w, h, col);
+    if (p.hq) { c.beginPath(); c.moveTo(-w / 2, h / 2); c.lineTo(-w / 2, h / 2 + 34); c.stroke(); }
     top = -h / 2 - 22;
   } else {
     const r = h * 0.78; glass(c, -r - 14, -r - 14, 2 * r + 28, 2 * r + 28, 20, !o.ghost);
     c.beginPath(); c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath(); c.fillStyle = "rgba(242,100,61,.1)"; c.fill();
     c.strokeStyle = col; c.lineWidth = 4; c.stroke();
-    c.beginPath(); c.moveTo(-r / 2, -r / 2); c.lineTo(r / 2, r / 2); c.moveTo(r / 2, -r / 2); c.lineTo(-r / 2, r / 2); c.stroke();
+    entMark(c, p.ent || "inf", r, r, col);
     top = -r - 26;
   }
   c.fillStyle = col;
+  if (p.ech === "team") { c.lineWidth = 3; c.beginPath(); c.arc(0, top, 7, 0, 7); c.moveTo(-9, top + 9); c.lineTo(9, top - 9); c.stroke(); }
   if (p.ech === "sqd") { c.beginPath(); c.arc(0, top, 6, 0, 7); c.fill(); }
+  if (p.ech === "sec") for (const d of [-9, 9]) { c.beginPath(); c.arc(d, top, 6, 0, 7); c.fill(); }
   if (p.ech === "plt") for (const d of [-18, 0, 18]) { c.beginPath(); c.arc(d, top, 6, 0, 7); c.fill(); }
   if (p.ech === "co") c.fillRect(-3, top - 10, 6, 20);
+  if (p.ech === "bn") { c.fillRect(-9, top - 10, 6, 20); c.fillRect(3, top - 10, 6, 20); }
   if (o.hover) { rr(c, -w / 2 - 20, -h / 2 - 20, w + 40, h + 40, 24); if (hostile) rr(c, -h * 0.78 - 22, -h * 0.78 - 22, h * 1.56 + 44, h * 1.56 + 44, 24); c.strokeStyle = "rgba(242,100,61,.55)"; c.lineWidth = 3; c.stroke(); }
   if (o.sel) {
     const e = hostile ? h * 0.78 + 24 : 0, bw = hostile ? 2 * e : w + 48, bh = hostile ? 2 * e : h + 48;
@@ -221,6 +226,28 @@ function chip(c, p, o = {}) {
     c.fillStyle = hostile ? "#B8411F" : INK; c.font = `20px ${MO}`; c.textAlign = "center";
     c.fillText(p.name, p.x, p.y + (hostile ? h * 0.78 + 48 : h / 2 + 46) - lift);
   }
+  if (!o.ghost && p.tags && p.tags.length) drawTags(c, p, p.y + (hostile ? h * 0.78 + 58 : h / 2 + 56) - lift + (p.hq ? 8 : 0));
+}
+function entMark(c, e, w, h, col) {             // doctrinal entity inside the frame (2525 style)
+  c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 4; c.beginPath();
+  const X = () => { c.moveTo(-w / 2, -h / 2); c.lineTo(w / 2, h / 2); c.moveTo(w / 2, -h / 2); c.lineTo(-w / 2, h / 2); };
+  if (e === "inf") X();
+  else if (e === "mech") { X(); c.stroke(); c.beginPath(); c.ellipse(0, 0, w * 0.32, h * 0.26, 0, 0, 7); }
+  else if (e === "armor") c.ellipse(0, 0, w * 0.32, h * 0.26, 0, 0, 7);
+  else if (e === "recon") { c.moveTo(-w / 2, h / 2); c.lineTo(w / 2, -h / 2); }
+  else if (e === "mortar") { c.arc(0, h * 0.2, h * 0.11, 0, 7); c.moveTo(0, h * 0.09); c.lineTo(0, -h * 0.3); c.moveTo(-h * 0.12, -h * 0.17); c.lineTo(0, -h * 0.3); c.lineTo(h * 0.12, -h * 0.17); }
+  else if (e === "arty") { c.stroke(); c.beginPath(); c.arc(0, 0, h * 0.13, 0, 7); c.fill(); return; }
+  else if (e === "eng") { c.moveTo(-w * 0.26, h * 0.16); c.lineTo(-w * 0.26, -h * 0.12); c.lineTo(w * 0.26, -h * 0.12); c.lineTo(w * 0.26, h * 0.16); c.moveTo(0, -h * 0.12); c.lineTo(0, h * 0.16); }
+  else if (e === "med") { c.moveTo(-h * 0.24, 0); c.lineTo(h * 0.24, 0); c.moveTo(0, -h * 0.24); c.lineTo(0, h * 0.24); }
+  else if (e === "aa") { c.moveTo(-w / 2, h / 2); c.lineTo(0, -h / 2); c.lineTo(w / 2, h / 2); }
+  else if (e === "sniper") { X(); c.stroke(); c.font = `bold ${Math.round(h * 0.34)}px ${MO}`; c.textAlign = "center"; c.fillStyle = "#fff"; c.fillRect(-h * 0.36, -h * 0.2, h * 0.72, h * 0.4); c.fillStyle = col; c.fillText("SN", 0, h * 0.12); return; }
+  else X();
+  c.stroke();
+}
+function drawTags(c, p, y0) {                     // tags ride with the piece, under its name
+  let y = y0; c.font = `18px ${MO}`; c.textAlign = "center";
+  for (const tg of p.tags || []) { const s = tg.length > 26 ? tg.slice(0, 25) + "\u2026" : tg, tw = c.measureText(s).width + 26;
+    rr(c, p.x - tw / 2, y, tw, 30, 15); c.fillStyle = "rgba(242,100,61,.92)"; c.fill(); c.fillStyle = "#fff"; c.fillText(s.toUpperCase(), p.x, y + 21); y += 36; }
 }
 function drawSlide(c, id) {
   c.fillStyle = SAND; c.fillRect(BGX - 200, -10, BGW + 400, H + 20);
@@ -371,12 +398,30 @@ function drawChrome(c, B) {
     c.fillStyle = INK; c.textAlign = "left"; c.fillText(words, x + 46, y + 31); c.fillStyle = MUTED; c.fillText(secs, x + 46 + c.measureText(words).width, y + 31); c.globalAlpha = 1;
   }
 }
+function drawCoach(c) {
+  const G = ST.guide; if (!G || G.i >= GUIDE.length) return;
+  const st = GUIDE[G.i], done = G.ok, txt = done ? (st.last ? st.t : "Nice. Say \u201cdone\u201d for the next step.") : st.t;
+  let fz = 34; c.font = `${fz}px ${HG}`; while (fz > 24 && c.measureText(txt).width > 1300) { fz -= 2; c.font = `${fz}px ${HG}`; }
+  const w = Math.min(1500, c.measureText(txt).width + 170), x = W / 2 - w / 2, y = H - 178;
+  rr(c, x, y, w, 70, 22); c.fillStyle = done ? "rgba(18,124,134,.95)" : "rgba(11,29,32,.92)"; c.fill();
+  c.fillStyle = "#FF8A66"; c.font = `22px ${MO}`; c.textAlign = "left"; c.fillText(`${G.i + 1}/${GUIDE.length}`, x + 26, y + 44);
+  c.fillStyle = "#fff"; c.font = `${fz}px ${HG}`; c.fillText(txt, x + 130, y + 46);
+}
+function guideTick() {
+  const G = ST.guide; if (!G || G.i >= GUIDE.length || ST.T) return;
+  const st = GUIDE[G.i]; if (!G.ok && st.ok) { try { G.ok = !!st.ok(curB()); } catch (_) {} }
+}
+function guideStep(d) {
+  const G = ST.guide; if (!G) return;
+  REC.voice.push({ t: +now().toFixed(3), w: "guide", step: G.i + 1, ok: G.ok, how: d });
+  G.i = Math.max(0, Math.min(GUIDE.length - 1, G.i + (d === "back" ? -1 : 1))); G.ok = false; G.flips = 0;
+}
 function drawScene(c, scene, live) {
   c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = scene === "logo" ? "#202527" : SAND; c.fillRect(0, 0, cv.width, cv.height);
   c.setTransform(sc, 0, 0, sc, ox, oy);
   c.save(); c.beginPath(); c.rect(-ox / sc, -oy / sc, cv.width / sc, cv.height / sc); c.clip();
-  if (scene === "logo") { if (IMG.logo.complete) c.drawImage(IMG.logo, BGX, 0, BGW, H); }
-  else { const id = ST.show[scene]; drawBoard(c, id, live); if (live) drawChrome(c, ST.B[id]); else drawRail(c, ST.B[id]); }
+  if (scene === "logo") { if (IMG.logo.complete) c.drawImage(IMG.logo, BGX, 0, BGW, H); if (live) drawCoach(c); }
+  else { const id = ST.show[scene]; drawBoard(c, id, live); if (live) { drawChrome(c, ST.B[id]); drawCoach(c); } else drawRail(c, ST.B[id]); }
   c.restore();
 }
 function snap(k, scene) { drawScene(SNAP[k].getContext("2d"), scene, false); return SNAP[k]; }
@@ -396,7 +441,7 @@ function draw() {
     if (el >= (n - 1) * T.stag + T.slat) { ST.T = null; ST.scene = T.scene; }
     return;
   }
-  drawScene(g, ST.scene, true);
+  guideTick(); drawScene(g, ST.scene, true);
 }
 function go(scene, kind) {                                 // flip from the current scene to another
   if (ST.T) return false;
@@ -405,6 +450,7 @@ function go(scene, kind) {                                 // flip from the curr
   const to = snap("b", scene);
   const takeover = ST.scene === "logo" || scene === "logo";
   ST.T = { from, to, scene, t0: performance.now(), dir: kind === "back" ? -1 : 1, slat: takeover ? 0.18 : 0.16, stag: takeover ? 0.025 : 0.017 };
+  if (ST.guide) ST.guide.flips++;
   ST.scene = scene; REC.scenes.push([+now().toFixed(3), scene === "logo" ? "logo" : ST.show[scene]]);
   return true;
 }
@@ -432,10 +478,38 @@ function aimAt(t) {
   return { id, x: pt ? pt.x : null, y: pt ? pt.y : null, now: B ? B.hover : null, how };
 }
 let gN = 0;
-const UP = { sqd: "plt", plt: "co", co: "co", "": "sqd" };
+// spoken unit library: "add infantry third squad", "add enemy mortar team", "add bravo company HQ"
+const ORD = { first: 1, "1st": 1, one: 1, won: 1, second: 2, "2nd": 2, two: 2, to: 2, too: 2, third: 3, "3rd": 3, three: 3, fourth: 4, "4th": 4, four: 4, for: 4,
+  fifth: 5, "5th": 5, five: 5, sixth: 6, "6th": 6, six: 6 };
+const LETTER = { alpha: "A", bravo: "B", charlie: "C", delta: "D", echo: "E", headquarters_co: "HHC" };
+const ECH = [["fire team", "team"], ["team", "team"], ["squad", "sqd"], ["section", "sec"], ["platoon", "plt"], ["company", "co"], ["battalion", "bn"]];
+const ENT = [["anti armor", "aa"], ["anti tank", "aa"], ["javelin", "aa"], ["field artillery", "arty"], ["artillery", "arty"], ["arty", "arty"], ["mortars", "mortar"], ["mortar", "mortar"],
+  ["mechanized", "mech"], ["mech", "mech"], ["bradley", "mech"], ["armor", "armor"], ["tanks", "armor"], ["tank", "armor"], ["reconnaissance", "recon"], ["recon", "recon"],
+  ["scouts", "recon"], ["scout", "recon"], ["cavalry", "recon"], ["engineers", "eng"], ["engineer", "eng"], ["sappers", "eng"], ["sapper", "eng"], ["snipers", "sniper"],
+  ["sniper", "sniper"], ["medical", "med"], ["medics", "med"], ["medic", "med"], ["aid station", "med"], ["weapons", "wpns"], ["infantry", "inf"], ["rifle", "inf"], ["light", "inf"]];
+const ENT_SHORT = { aa: "AT", arty: "FA", mortar: "MTR", mech: "MECH", armor: "TK", recon: "SCT", eng: "ENG", sniper: "SNPR", med: "MED", wpns: "WPNS", inf: "" };
+const ECH_SHORT = { team: "TM", sqd: "SQD", sec: "SEC", plt: "PLT", co: "CO", bn: "BN" };
+function parseUnit(text) {
+  const t = " " + (text || "").toLowerCase().replace(/head quarters|h q\b|command post/g, "hq") + " ";
+  const has = (w) => t.includes(" " + w + " ");
+  const side = /( enemy | hostile | opfor | op for | bad guy)/.test(t) ? "h" : "f";
+  let ech = null, ent = null, num = null, letter = null;
+  for (const [w, e] of ECH) if (has(w) || has(w + "s")) { ech = e; break; }
+  for (const [w, e] of ENT) if (has(w)) { ent = e; break; }
+  for (const [w, n] of Object.entries(ORD)) if (has(w)) { num = n; break; }
+  for (const [w, l] of Object.entries(LETTER)) if (has(w)) { letter = l; break; }
+  const hq = has("hq");
+  const known = ech || ent || num || letter || hq || side === "h";
+  if (!ech) ech = hq ? "co" : "sqd";
+  const e = ent || "inf";
+  let name = [letter ? letter : num, ENT_SHORT[e], ECH_SHORT[ech]].filter(Boolean).join(" ");
+  if (hq) name += " HQ"; if (side === "h") name = "EN " + name;
+  return { known: !!known, side, ech, ent: e === "wpns" ? "inf" : e, hq, name: name.trim() };
+}
+const UP = { team: "sqd", sqd: "plt", sec: "plt", plt: "co", co: "bn", bn: "bn", "": "sqd" };
 function say(s, x, y) { const c = mainCursor(); ST.word = { s, t: performance.now(), x: x ?? c?.x ?? W / 2, y: y ?? c?.y ?? H / 2 }; ST.pill.push({ s, t: performance.now() }); ST.pill = ST.pill.slice(-3); }
-function command(w, text) {
-  const t = performance.now(), a = aimAt(t), B = curB();
+function command(w, text, aim) {
+  const t = performance.now(), a = aim || aimAt(t), B = curB();
   const ev = { t: +now().toFixed(3), w, text: text || null, aim: a.id, aim_now: a.now, how: a.how, x: a.x && Math.round(a.x), y: a.y && Math.round(a.y), scene: ST.scene === "logo" ? "logo" : ST.show[ST.scene], did: null };
   REC.voice.push(ev);
   const shown = { combine: "merge", note: "label", "reset view": "whole view", "stark off": "Stark off" }[w] || w;
@@ -451,7 +525,7 @@ function command(w, text) {
     return;
   }
   if (!B || ST.T) return;
-  if (w !== "note") say(shown, a.x, a.y);
+  if (!["note", "tag", "add"].includes(w)) say(shown, a.x, a.y);
   const [bx, by] = a.x != null ? toB(B, a.x, a.y) : [null, null];
   const P0 = (id) => itemOf(B, id);
   let did = null;
@@ -459,7 +533,11 @@ function command(w, text) {
   else if (w === "clear") { B.sel = []; B.moving = null; did = "clear"; }
   else if (w === "delete") { const ids = a.id ? [a.id] : B.sel.slice(); if (ids.length) { ids.forEach((i) => { P0(i).gone = true; }); B.sel = B.sel.filter((i) => !ids.includes(i)); B.undo.push(["del", ids]); did = ids.join(","); } }
   else if (w === "undo") { const u = B.undo.pop(); if (u) { undo(B, u); did = "undo " + u[0]; } }
-  else if (w === "add") { if (a.x != null) { const n = { id: "n" + ++gN, name: "NEW", x: bx, y: by, ech: "sqd", side: "f" }; B.items.push(n); B.undo.push(["add", n.id]); B.flash[n.id] = t; did = n.id; } }
+  else if (w === "add") { if (a.x != null) { const u = parseUnit(text); const n = { id: "n" + ++gN, name: u.known ? u.name : "NEW", x: bx, y: by, ech: u.ech, ent: u.ent, hq: u.hq, side: u.side };
+    B.items.push(n); B.undo.push(["add", n.id]); B.flash[n.id] = t; did = n.id; ev.unit = u; say("add " + n.name.toLowerCase(), a.x, a.y); } }
+  else if (w === "tag") { const id = a.id || (B.sel.length === 1 ? B.sel[0] : null);
+    if (id && text) { const p = P0(id); (p.tags = p.tags || []).push(text); B.undo.push(["tag", id]); B.flash[id] = t; did = id; say("tag", a.x, a.y); }
+    else if (text && a.x != null) { B.notes.push({ x: bx, y: by, text }); B.undo.push(["note"]); did = "note-spot"; say("note", a.x, a.y); } }
   else if (w === "move") { const id = a.id || (B.sel.length === 1 ? B.sel[0] : null); if (id) { B.moving = id; did = id; } }
   else if (w === "here") { if (B.moving && a.x != null) { const p = P0(B.moving); B.undo.push(["move", p.id, p.x, p.y]); p.x = bx; p.y = by; B.flash[p.id] = t; did = p.id; B.moving = null; } }
   else if (w === "combine") {
@@ -476,7 +554,7 @@ function command(w, text) {
     if (!id && !a.id) { const gs = B.items.filter((p) => p.group && !p.gone); if (gs.length === 1) id = gs[0].id; }
     if (id) { const gp = P0(id); gp.gone = true; gp.members.forEach((i) => { P0(i).gone = false; B.flash[i] = t; }); B.sel = B.sel.filter((i) => i !== id); B.undo.push(["break", id]); did = id; }
   }
-  else if (w === "note") { if (a.x != null) { const it = a.id && P0(a.id), n = { x: it ? it.x : bx, y: it ? it.y - 30 : by, text: text || "(no words)", on: a.id }; B.notes.push(n); B.undo.push(["note"]); did = a.id || "spot"; } }
+  else if (w === "note") { if (a.x != null && text) { B.notes.push({ x: bx, y: by, text }); B.undo.push(["note"]); did = "spot"; say("note", a.x, a.y); } }
   else if (w === "draw") { if (a.x != null) { B.drawing = [[bx, by]]; did = "start"; } }
   else if (w === "stop") { if (B.drawing) { if (B.drawing.length > 1) { B.routes.push(B.drawing); B.undo.push(["route"]); } ev.route_pts = B.drawing.length; B.drawing = null; did = "stop"; } }
   else if (w === "zoom in") { if (a.x != null) { B.view = { s: Math.min(4, B.view.s * 1.8), cx: bx, cy: by }; did = "x" + B.view.s.toFixed(1); } }
@@ -492,6 +570,7 @@ function undo(B, u) {
   else if (u[0] === "merge") { const gp = P0(u[1]); gp.gone = true; gp.members.forEach((i) => (P0(i).gone = false)); }
   else if (u[0] === "break") { const gp = P0(u[1]); gp.gone = false; gp.members.forEach((i) => (P0(i).gone = true)); }
   else if (u[0] === "note") B.notes.pop();
+  else if (u[0] === "tag") P0(u[1]).tags.pop();
   else if (u[0] === "route") B.routes.pop();
 }
 
@@ -501,8 +580,12 @@ function hear(words, final, j) {
   REC.speech.push([+now().toFixed(3), j, final ? 1 : 0, words]); ST.speakT = performance.now();
   const ws = words.split(/\s+/).filter(Boolean), st = hear.st[j] || (hear.st[j] = { used: 0, note: null });
   if (st.note) { st.note.text = ws.slice(st.note.from).join(" "); st.note.last = performance.now();
-    if (final) { if (st.note.text) command("note", st.note.text); hear.noteOpen = null; st.note = null; st.used = ws.length; } return; }
+    if (final) { capDone(st); st.used = ws.length; } return; }
   let k = st.used;
+  if (ST.guide && !st.paced) {                          // guided test: "done" / "next step" / "skip" / "back", said on their own
+    const tail = ws.slice(k).join(" "), P = { done: "next", "next step": "next", skip: "next", "skip it": "next", back: "back", "step back": "back" }[tail];
+    if (P) { st.paced = true; st.used = ws.length; say(tail); guideStep(P); return; }
+  }
   while (k < ws.length) {
     const rest = ws.slice(k).join(" ") + " ";
     let c = CMDS.find(([w]) => rest.startsWith(w + " "));
@@ -511,14 +594,17 @@ function hear(words, final, j) {
     if (c && k - st.used > 1) { st.talky = true; break; }
     if (c && !st.talky) {
       const n = c[0].split(" ").length;
-      if (c[1] === "note") { st.note = { from: k + n, text: "", last: performance.now() }; hear.noteOpen = st; st.used = ws.length; say("label"); return; }
+      if (CAPTURE.has(c[1])) { st.note = { w: c[1], from: k + n, text: ws.slice(k + n).join(" "), last: performance.now(), aim: aimAt(performance.now()) }; hear.noteOpen = st; st.used = ws.length;
+        say(c[1] === "note" && c[0] === "no" ? "note" : c[1]); if (final) capDone(st); return; }
       command(c[1]); k += n; st.used = k; continue;
     }
     k++; if (k - st.used > 1) { st.talky = true; break; }
   }
 }
 hear.st = {};
-setInterval(() => { const st = hear.noteOpen; if (st && st.note && st.note.text && performance.now() - st.note.last > NOTE_PAUSE) { command("note", st.note.text); st.note = null; hear.noteOpen = null; } }, 200);
+const CAPTURE = new Set(["note", "tag", "add"]);
+function capDone(st) { const n = st.note; st.note = null; if (hear.noteOpen === st) hear.noteOpen = null; if (n && (n.text || n.w === "add")) command(n.w, n.text, n.aim); }
+setInterval(() => { const st = hear.noteOpen; if (st && st.note && (st.note.text || st.note.w === "add") && performance.now() - st.note.last > NOTE_PAUSE) capDone(st); }, 200);
 let SR = null;
 function listen() {
   const C = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -626,30 +712,38 @@ function sheet(which) {
   }
   $("sheet").hidden = false;
 }
-const TEST = [
-  "Line up: tap the Area overview circle to put it in the show, then tap it again to take it out. Drag Rehearsal timeline above OBJ Hawk with the \u2261 handle, then drag it back.",
-  "Mirror the phone to the TV (Control Center, Screen Mirroring). Prop the phone sideways, camera facing you.",
-  "Tap Ready. Both screens show the GAREY logo. Wait for the top right to stop saying camera or loading (it only shows on boards).",
-  "Say \u201cnext board\u201d. Concept of the operation flips in over the logo.",
-  "Say \u201cnext board\u201d. Hill 441 raid flips in. Point at the screen and watch the coral cursor follow your finger.",
-  "Point at 1 SQD, say \u201cselect\u201d. Point at 2 SQD, \u201cselect\u201d. Point at 3 SQD, \u201cselect\u201d. Numbers 1, 2, 3 appear.",
-  "Say \u201cmerge\u201d. The three become one PLT piece. Point at it, say \u201cbreak out\u201d. They come back.",
-  "Point at 2 PLT, say \u201cmove\u201d. Point near OBJ HAWK, say \u201chere\u201d.",
-  "Point at EN OP, say \u201cdelete\u201d. Then say \u201cundo\u201d. It comes back.",
-  "Point at an empty spot, say \u201cadd\u201d.",
-  "Point at WPNS, say \u201clabel\u201d then a short sentence, then pause. A note card pins to it.",
-  "Point at the start of route IRON, say \u201cdraw\u201d, trace up to the objective, say \u201cstop\u201d.",
-  "Point at OBJ HAWK, say \u201czoom in\u201d. Then \u201czoom out\u201d. Then \u201czoom in\u201d again and \u201cwhole view\u201d.",
-  "Say \u201cnext board\u201d twice (OBJ Hawk close up, then Rehearsal timeline). Say \u201clast board\u201d once.",
-  "Free brief: talk the raid through for a minute using any commands. Talk normally in between. Nothing should fire on plain talk.",
-  "Say \u201cStark off\u201d. Back to the logo. Stop mirroring. Hold the logo for 1 second to get back to Line up.",
-  "Tap Send test files, pick AirDrop to your MacBook or Save to Files, then tell the thread it's there.",
+// guided test: one step at a time on the stage. A check turns the line teal, "done" always moves on, "back" goes back.
+const Q = (B, id) => B && B.items.find((p) => p.id === id);
+const GUIDE = [
+  { t: "Say \u201cnext board\u201d. The first board flips in over the logo.", ok: () => ST.scene !== "logo" },
+  { t: "Say \u201cnext board\u201d until Hill 441 raid is up.", ok: (B) => B && B.id === "raid" },
+  { t: "Point at 1 SQD, say \u201cselect\u201d. Then 2 SQD and 3 SQD the same way.", ok: (B) => B && ["s1", "s2", "s3"].every((i) => B.sel.includes(i)) },
+  { t: "Say \u201cmerge\u201d. The three squads become one platoon.", ok: (B) => B && B.items.some((p) => p.group && !p.gone) },
+  { t: "Point at the merged piece, say \u201cbreak out\u201d.", ok: (B) => B && !Q(B, "s1").gone && !B.items.some((p) => p.group && !p.gone) },
+  { t: "Point at 2 PLT, say \u201cmove\u201d. Point near OBJ HAWK, say \u201chere\u201d.", ok: (B) => B && Math.hypot(Q(B, "p2").x - 790, Q(B, "p2").y - 880) > 100 },
+  { t: "Point at EN OP, say \u201cdelete\u201d.", ok: (B) => B && Q(B, "e3").gone },
+  { t: "Say \u201cundo\u201d. EN OP comes back.", ok: (B) => B && !Q(B, "e3").gone },
+  { t: "Point at an empty spot, say \u201cadd infantry third squad\u201d, then pause.", ok: (B) => B && B.items.some((p) => p.id[0] === "n" && !p.gone && p.name === "3 SQD") },
+  { t: "Point somewhere else, say \u201cadd enemy mortar team\u201d.", ok: (B) => B && B.items.some((p) => p.id[0] === "n" && !p.gone && p.side === "h") },
+  { t: "Your turn: \u201cadd scout platoon\u201d, \u201cadd bravo company HQ\u201d, \u201cadd engineer squad\u201d. Say done when ready.", ok: (B) => B && B.items.filter((p) => p.id[0] === "n" && !p.gone).length >= 3 },
+  { t: "Point at 1 PLT, say \u201ctag main effort\u201d. The tag sits under it.", ok: (B) => B && (Q(B, "p1").tags || []).length > 0 },
+  { t: "Point at 1 PLT, say \u201cmove\u201d. Point somewhere else, say \u201chere\u201d. The tag rides along.", ok: (B) => B && (Q(B, "p1").tags || []).length > 0 && Math.hypot(Q(B, "p1").x - 560, Q(B, "p1").y - 860) > 100 },
+  { t: "Point at an empty spot, say \u201cnote\u201d and a short sentence, then pause. The card stays put.", ok: (B) => B && B.notes.length > 0 },
+  { t: "Point at the start of route IRON, say \u201cdraw\u201d, trace up to the objective, say \u201cstop\u201d.", ok: (B) => B && B.routes.length > 0 },
+  { t: "Point at OBJ HAWK, say \u201czoom in\u201d.", ok: (B) => B && B.view.s > 1 },
+  { t: "Say \u201czoom out\u201d. Then try \u201czoom in\u201d and \u201cwhole view\u201d.", ok: (B) => B && B.view.s === 1 },
+  { t: "Say \u201cundo\u201d a few times and watch the board step back. Say done when ready.", ok: null },
+  { t: "Say \u201cnext board\u201d, then \u201clast board\u201d.", ok: () => ST.guide.flips >= 2 },
+  { t: "Free brief: talk the raid through with any commands. Plain talk should change nothing. Say done when finished.", ok: null },
+  { t: "Say \u201cStark off\u201d. Then stop mirroring and hold the logo for 1 second.", ok: null, last: true },
 ];
+const TEST = GUIDE.map((g) => g.t);
 $("tBack").onclick = () => { location.href = "index.html#p4"; }; $("tCmd").onclick = () => sheet("cmd"); $("tTest").onclick = () => sheet("test"); $("sheetX").onclick = () => ($("sheet").hidden = true);
 
 // ---------------------------------------------------------------- Ready, touch, end
-async function ready() {
+async function ready(guided) {
   if (ST.live) return;
+  ST.guide = guided === true ? { i: 0, ok: false, flips: 0 } : null;
   ST.show = LINEUP.filter((r) => r.on).map((r) => r.id); if (!ST.show.length) return;
   ST.B = {}; for (const id of ST.show) ST.B[id] = freshBoard(id);
   ST.scene = "logo"; ST.T = null; ST.ended = false; ST.pill = []; ST.word = null;
@@ -660,7 +754,7 @@ async function ready() {
   loop();
   if (!window.__feedRes) startTracking(); else { CHK.camera = "ok"; }
 }
-$("ready").onclick = ready;
+$("ready").onclick = () => ready(false); $("guide").onclick = () => ready(true);
 let files = [];
 async function endShow() {
   ST.live = false; window.__starkLive = false;

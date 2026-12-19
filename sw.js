@@ -1,6 +1,6 @@
 // Offline cache. Online: always fetch the newest page and code first, and refresh the saved copy.
 // Offline (or no answer in 4 s): use the saved copy. Big files (hand model, wasm, fonts) come from the saved copy first.
-const V = "remote-20261219f";
+const V = "remote-20261219g";
 const FILES = ["./", "index.html", "remote.webmanifest", "fonts/FunnelDisplay-300.ttf", "fonts/FunnelDisplay-500.ttf", "fonts/HostGrotesk-400.ttf", "fonts/HostGrotesk-500.ttf", "drill.html", "drill.js", "mp/vision_bundle.mjs", "mp/wasm/vision_wasm_internal.js",
   "mp/wasm/vision_wasm_internal.wasm", "mp/hand_landmarker.task", "fonts/FunnelDisplay-ExtraBold.ttf",
   "fonts/HostGrotesk-Regular.ttf", "fonts/SplineSansMono-Regular.ttf", "manifest.json", "icon.png", "stark.html", "stark.js", "stark/sand.jpg", "stark/close.jpg", "stark/area.jpg", "stark/logo.jpg"];

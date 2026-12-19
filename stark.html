@@ -43,9 +43,10 @@ html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;background:#000
 .tabs{display:flex;gap:8px;margin-bottom:8px}
 .tabs button{flex:1;height:38px;border-radius:12px;border:0;background:#12292D;color:#CFE6E4;font:600 14px 'Host Grotesk',sans-serif}
 .hint{font:12px/1.45 'Spline Sans Mono',monospace;color:#8FB3B1;margin:4px 0 10px}
-#ready{margin-top:auto;height:min(28vh,110px);border-radius:24px;border:0;background:linear-gradient(180deg,#2AB3B5,#127C86);color:#fff;
+#ready{margin-top:auto;height:min(24vh,96px);border-radius:24px;border:0;background:linear-gradient(180deg,#2AB3B5,#127C86);color:#fff;
   font:800 clamp(34px,9vh,60px)/1 'Funnel Display',sans-serif;letter-spacing:-1px;box-shadow:0 18px 36px -14px rgba(31,163,168,.7)}
 #ready:disabled{opacity:.4}
+#guide{margin-top:8px;height:42px;border-radius:14px;border:1.5px solid #2AB3B5;background:rgba(42,179,181,.12);color:#fff;font:600 15px 'Host Grotesk',sans-serif}
 #files{display:none;margin-top:8px;height:38px;border-radius:12px;border:1.5px solid #2E5357;background:none;color:var(--mint);font:600 14px 'Host Grotesk',sans-serif}
 #msg{font:12px 'Spline Sans Mono',monospace;color:#FFB49C;min-height:14px;margin-top:6px}
 #sheet{position:fixed;inset:0;background:rgba(5,14,16,.94);display:flex;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) 14px max(22px,env(safe-area-inset-left))}
@@ -72,15 +73,16 @@ html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;background:#000
   </div>
   <div class="col">
     <div class="chips" id="chips"></div>
-    <div class="tabs"><button id="tBack">&#8249; Remote</button><button id="tCmd">Commands</button><button id="tTest">Test steps</button></div>
+    <div class="tabs"><button id="tBack">&#8249; Remote</button><button id="tCmd">Commands</button><button id="tTest">Steps</button></div>
     <div class="hint">Mirror first: swipe down top right, Screen Mirroring, pick the TV. Then Ready.</div>
     <button id="ready">Ready</button>
+    <button id="guide">Guided test</button>
     <button id="files">Send test files</button>
     <div id="msg"></div>
   </div>
 </div>
 <div id="sheet" hidden><h2><span id="sheetT">Commands</span><button id="sheetX">Close</button></h2><div id="sheetBody"></div></div>
 <div id="turn">Turn the phone sideways</div>
-<script type="module" src="stark.js?v=20261219f"></script>
+<script type="module" src="stark.js?v=20261219g"></script>
 <script>if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{});const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!document.getElementById("pit").hidden&&!window.__starkLive)location.reload();});}</script>
 </body></html>
