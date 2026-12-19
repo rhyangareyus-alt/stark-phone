@@ -1,10 +1,10 @@
 // Offline cache. Online: always fetch the newest page and code first, and refresh the saved copy.
 // Offline (or no answer in 4 s): use the saved copy. Big files (hand model, wasm, fonts) come from the saved copy first.
-const V = "drill-20261219d";
+const V = "drill-20261219e";
 const FILES = ["./", "drill.html", "drill.js", "mp/vision_bundle.mjs", "mp/wasm/vision_wasm_internal.js",
   "mp/wasm/vision_wasm_internal.wasm", "mp/hand_landmarker.task", "fonts/FunnelDisplay-ExtraBold.ttf",
-  "fonts/HostGrotesk-Regular.ttf", "fonts/SplineSansMono-Regular.ttf", "manifest.json", "icon.png"];
-const BIG = /\/(mp|fonts)\//;
+  "fonts/HostGrotesk-Regular.ttf", "fonts/SplineSansMono-Regular.ttf", "manifest.json", "icon.png", "stark.html", "stark.js", "stark.webmanifest", "stark/sand.jpg", "stark/close.jpg", "stark/area.jpg", "stark/logo.jpg"];
+const BIG = /\/(mp|fonts|stark)\//;
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(V).then((c) => c.addAll(FILES))); });
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
   const ks = await caches.keys();
@@ -25,7 +25,7 @@ self.addEventListener("fetch", (e) => {
       if (r && r.ok) c.put(url.pathname.endsWith("/") ? req : new Request(url.origin + url.pathname), r.clone());
       return r;
     } catch (_) {
-      return (await c.match(req, { ignoreSearch: true })) || (await c.match("drill.html")) || Response.error();
+      return (await c.match(req, { ignoreSearch: true })) || (url.pathname.includes("stark") ? await c.match("stark.html") : null) || (await c.match("drill.html")) || Response.error();
     }
   })());
 });
