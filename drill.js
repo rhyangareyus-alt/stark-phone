@@ -682,6 +682,7 @@ async function run() {
         await sleep(50);
       }
     }
+    if (F.drawing) { if (F.drawing.length > 1) { F.routes.push(F.drawing); REC.voice.push({ t: +now().toFixed(3), w: "stop", auto: true, step: S.n, route_pts: F.drawing.length }); } F.drawing = null; if (S.expect && S.expect[S.ei] && S.expect[S.ei].w === "stop") { S.ei++; S.done = S.ei >= S.expect.length; } }
     const sig = S.sig || "next";
     if (sig === "stop") break;
     if (kind !== "intro") {
@@ -710,7 +711,8 @@ const WORDS = [["one more time", "again"], ["do it again", "again"], ["go back",
 // spoken commands (point and say). "break out" is two words, "note" takes the words after it until he pauses
 const CMDS = [["next board", "next board"], ["next slide", "next board"], ["last board", "last board"], ["previous board", "last board"],
   ["go back a board", "last board"], ["zoom in", "zoom in"], ["zoom out", "zoom out"], ["reset view", "reset view"], ["draw", "draw"], ["stop", "stop"],
-  ["merge", "combine"], ["label", "note"], ["break it out", "break out"], ["break out", "break out"], ["select", "select"], ["this one", "select"], ["delete", "delete"],
+  ["merge", "combine"], ["label", "note"], ["break it out", "break out"], ["break out", "break out"], ["breakout", "break out"], ["break", "break out"],
+  ["whole view", "reset view"], ["select", "select"], ["this one", "select"], ["delete", "delete"],
   ["remove", "delete"], ["undo", "undo"], ["add", "add"], ["move", "move"], ["here", "here"], ["combine", "combine"], ["note", "note"]];
 const NOTE_PAUSE = 1400;
 function hear(words, final, j) {
