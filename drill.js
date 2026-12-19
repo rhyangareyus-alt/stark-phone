@@ -76,9 +76,33 @@ const STEPS_SV = [
   ["voicetalk", null, "Talk normally, nothing should change", 12, null, {}],
   ["rest", null, "Hands down. All done", 3, null, {}],
 ];
+// ---------------------------------------------------------------- Stark final drill (Dec 19): point is the cursor, voice does the rest
+const SLIDES = { 1: { title: "Concept of the operation", lines: ["Phase 1: move to the line of departure", "Phase 2: seize the high ground", "Phase 3: consolidate and report"] },
+  3: { title: "Timeline", lines: ["0500  Rehearsal", "0600  Line of departure", "0730  Objective secured"] } };
+const CHEAT = "select \u00b7 move, here \u00b7 delete \u00b7 undo \u00b7 add \u00b7 merge \u00b7 break out \u00b7 label \u00b7 draw, stop \u00b7 zoom in, zoom out";
+const STEPS_FINAL = [
+  ["intro", null, "Stark final drill. Say done to start", 0, null, { board: 1, coach: "Point is your cursor. Your voice does the rest." }],
+  ["cmd", null, "Say: next board", 0, null, { board: 1, acts: [{ w: "next board" }] }],
+  ["cmd", "db2", "Point at B2. Say: select", 0, null, { acts: [{ w: "select", at: "db2" }] }],
+  ["cmd", "db3", "Point at B3. Say: zoom in", 0, null, { acts: [{ w: "zoom in", near: "db3" }] }],
+  ["cmd", null, "Say: zoom out", 0, null, { zoomed: "db3", acts: [{ w: "zoom out" }] }],
+  ["cmd", "dc1", "Point at C1, say move. Point at X, say here", 0, X2, { acts: [{ w: "move", at: "dc1" }, { w: "here", pt: X2 }] }],
+  ["cmd", "da4", "Point at A4, say delete. Then say undo", 0, null, { acts: [{ w: "delete", at: "da4" }, { w: "undo" }] }],
+  ["cmd", null, "Point at the X. Say: add", 0, X1, { acts: [{ w: "add", pt: X1 }] }],
+  ["cmd", "da1", "Select A1, select A2, then say merge", 0, null, { acts: [{ w: "select", at: "da1" }, { w: "select", at: "da2" }, { w: "combine" }] }],
+  ["cmd", "g1", "Point at the big piece. Say: break out", 0, null, { setup: ["db1", "db2"], acts: [{ w: "break out", at: "g1" }] }],
+  ["cmd", "db4", "Point at B4. Say: label, then a few words", 0, null, { acts: [{ w: "note", at: "db4" }] }],
+  ["cmd", null, "Say draw at dot 1, trace it, say stop", 0, null, { acts: [{ w: "draw", near: "r0" }, { w: "stop" }] }],
+  ["cmd", null, "Say: next board. Then say: last board", 0, null, { acts: [{ w: "next board" }, { w: "last board" }] }],
+  ["cmd", "dc3", "Peace sign over C3. Say: select", 0, null, { acts: [{ w: "select", at: "dc3", shape: "peace" }] }],
+  ["cmd", null, "Brief it your way. Any command works", 45, null, { acts: [], coach: CHEAT }],
+  ["voicetalk", null, "Talk normally, nothing should change", 10, null, {}],
+  ["rest", null, "Hands down. All done", 3, null, {}],
+];
 let STEPS = STEPS_FULL, MODE = "full";
 const SHAPE_NAME = { point: "point", peace: "peace", three: "three up", open: "open palm", fist: "fist", pinch: "pinch", other: "no clear shape" };
-const ACT_SAY = { select: "select", delete: "delete", undo: "undo", add: "add", move: "move", here: "here", combine: "combine", "break out": "break out", note: "note" };   // pinch leaves ink only where the step is drawing
+const ACT_SAY = { select: "select", delete: "delete", undo: "undo", add: "add", move: "move", here: "here", combine: "combine", "break out": "break out", note: "note",
+  "next board": "next board", "last board": "last board", "zoom in": "zoom in", "zoom out": "zoom out", draw: "draw", stop: "stop" };   // pinch leaves ink only where the step is drawing
 function boxOf(ids) {
   const its = ids.map(item), pad = ids[0].startsWith("p") ? 30 : 70;
   return [Math.min(...its.map((i) => i.x)) - pad, Math.min(...its.map((i) => i.y)) - pad,
@@ -86,7 +110,7 @@ function boxOf(ids) {
 }
 
 // ---------------------------------------------------------------- tracking pipeline (twin of phone.js, TUNE defaults)
-const TUNE = { euro_mincut: 1.4, euro_beta: 6, euro_dcut: 1.0, pinch_on: 0.22, pinch_off: 0.30, curl_on: 0.85, curl_off: 0.95,
+const TUNE = { euro_mincut: 1.4, euro_beta: 6, euro_dcut: 1.0, pinch_on: 0.26, pinch_off: 0.32, curl_on: 0.85, curl_off: 0.95,
   debounce: 2, born_ms: 600 };
 try { Object.assign(TUNE, JSON.parse(params.get("tune") || "{}")); } catch (_) {}
 class OneEuro {
@@ -205,6 +229,9 @@ function draw() {
   g.setTransform(sc, 0, 0, sc, ox, oy);
   g.fillStyle = "#FBFDFD"; g.fillRect(SX, SY, 1536, 864); g.strokeStyle = "#0B6E7840"; g.lineWidth = 2; g.strokeRect(SX, SY, 1536, 864);
   g.save(); g.translate(SX, SY);
+  g.beginPath(); g.rect(0, 0, 1536, 864); g.clip();
+  if (MODE === "final" && F.board !== 2) { drawSlide(F.board); g.restore(); drawOverlay(); return; }
+  g.translate(768, 432); g.scale(F.view.s, F.view.s); g.translate(-F.view.cx, -F.view.cy);
   g.setLineDash([10, 12]); g.strokeStyle = "#5B6E73"; g.lineWidth = 4; g.beginPath();
   ROUTE.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]);
   ROUTE.forEach(([x, y], i) => {               // the route dots to tap
@@ -252,12 +279,17 @@ function draw() {
     if (nx) {
       const ti = nx.at && item(nx.at), tp = ti && (F.pos[nx.at] || ti);
       if (tp && !F.gone.has(nx.at)) { g.lineWidth = 4; g.beginPath(); g.arc(tp.x, tp.y, ti.group ? 108 : 74, 0, 7); g.stroke(); g.lineWidth = 5; }
+      if (nx.near) { const [qx, qy] = nearXY(nx.near); g.lineWidth = 4; g.beginPath(); g.arc(qx, qy, nx.near[0] === "r" ? 34 : 74, 0, 7); g.stroke(); g.lineWidth = 5; }
       if (nx.pt) { const [dx, dy] = nx.pt; g.lineWidth = 6; g.beginPath(); g.moveTo(dx - 30, dy - 30); g.lineTo(dx + 30, dy + 30); g.moveTo(dx - 30, dy + 30); g.lineTo(dx + 30, dy - 30); g.stroke(); }
     } else if (kind === "cmd") { /* all done, no target */ }
     else if (it && !F.pos[iid]) { g.lineWidth = 4; g.beginPath(); g.arc(it.x, it.y, iid.startsWith("p") ? 28 : 74, 0, 7); g.stroke(); g.lineWidth = 5; }
     if (kind === "cmd") { /* targets drawn above */ }
     else if (dst && dst.box) { const [x0, y0, x1, y1] = S.box; g.setLineDash([16, 10]); g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]); }
     else if (dst) { const [dx, dy] = dst; g.lineWidth = 6; g.beginPath(); g.moveTo(dx - 30, dy - 30); g.lineTo(dx + 30, dy + 30); g.moveTo(dx - 30, dy + 30); g.lineTo(dx + 30, dy - 30); g.stroke(); }
+  }
+  for (const r of F.routes.concat(F.drawing ? [F.drawing] : [])) {   // routes drawn by voice: dotted, coral
+    g.strokeStyle = CORAL; g.lineWidth = 6; g.setLineDash([4, 14]); g.lineCap = "round"; g.beginPath();
+    r.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); g.setLineDash([]); g.lineCap = "butt";
   }
   g.strokeStyle = "#0B6E78D0"; g.lineWidth = 5;
   for (const pts of Object.values(S.trail)) {
@@ -266,6 +298,16 @@ function draw() {
     g.stroke();
   }
   g.restore();
+  drawOverlay();
+}
+function drawSlide(n) {
+  const sl = SLIDES[n] || SLIDES[1];
+  g.fillStyle = INK; g.font = "800 72px 'Funnel Display', sans-serif"; g.textAlign = "left"; g.fillText(sl.title, 90, 170);
+  g.font = "44px 'Host Grotesk', sans-serif";
+  sl.lines.forEach((l, i) => { g.fillStyle = TEAL; g.fillRect(90, 262 + i * 92, 14, 14); g.fillStyle = INK; g.fillText(l, 130, 280 + i * 92); });
+  g.font = "28px 'Spline Sans Mono', monospace"; g.fillStyle = "#5B6E73"; g.fillText(`board ${n} of 3`, 90, 820);
+}
+function drawOverlay() {
   // prompt
   if (S.txt) {
     const x = SX, w = 1536;                    // same width as the board, sitting just above it
@@ -273,17 +315,21 @@ function draw() {
     g.textAlign = "left"; g.fillStyle = "#FF6A3D"; g.font = "34px 'Spline Sans Mono', monospace";
     if (S.n) g.fillText(`${S.n}/${STEPS.length}`, x + 26, 70);
     g.fillStyle = "#FFFFFFB0"; g.textAlign = "right"; g.fillText(S.hint || "", x + w - 26, 70);
-    g.textAlign = "left"; g.fillStyle = S.ok ? "#7FE0C2" : "#fff"; g.font = "58px 'Host Grotesk', sans-serif"; g.fillText(S.txt, x + 170, 78);
+    g.textAlign = "left"; g.fillStyle = S.ok ? "#7FE0C2" : "#fff";
+    let fz = 58; g.font = `${fz}px 'Host Grotesk', sans-serif`;
+    while (fz > 36 && g.measureText(S.txt).width > w - 170 - 230) { fz -= 2; g.font = `${fz}px 'Host Grotesk', sans-serif`; }   // never run into the hint
+    g.fillText(S.txt, x + 170, 78);
   }
   // coach line inside the top of the board: what to do next, what it sees, what went wrong
   if (S.coach && S.step) {
-    g.font = "44px 'Host Grotesk', sans-serif"; g.textAlign = "left";
+    let cz = 44; g.font = `${cz}px 'Host Grotesk', sans-serif`; g.textAlign = "left";
+    while (cz > 28 && g.measureText(S.coach).width > 1452) { cz -= 2; g.font = `${cz}px 'Host Grotesk', sans-serif`; }
     const w = Math.min(1500, g.measureText(S.coach).width + 48);
     g.fillStyle = S.coachOk ? "#0B6E78" : (S.coachWarn ? "#E0522B" : "#FFFFFF"); g.beginPath();
     g.roundRect ? g.roundRect(SX + 18, SY + 16, w, 70, 16) : g.rect(SX + 18, SY + 16, w, 70); g.fill();
     g.fillStyle = S.coachOk || S.coachWarn ? "#fff" : INK; g.fillText(S.coach, SX + 42, SY + 66);
   }
-  if (MODE === "sv" && S.step) {             // what each hand shows right now
+  if (MODE !== "full" && S.step) {             // what each hand shows right now
     g.font = "30px 'Spline Sans Mono', monospace"; g.textAlign = "right";
     const parts = Object.entries(SH).map(([k, v]) => (k === "L" ? "left " : "right ") + (SHAPE_NAME[v.shape] || v.shape));
     g.fillStyle = TEAL; g.fillText(parts.length ? "I see: " + parts.join(" \u00b7 ") : "I see: no hands", SX + 1536 - 16, SY + 864 + 32);
@@ -301,8 +347,8 @@ function draw() {
   }
   g.fillStyle = "#0B6E78"; g.font = "26px 'Spline Sans Mono', monospace"; g.textAlign = "left";
   g.fillText(`tracking ${FPS.fps} fps \u00b7 stalls ${FPS.stalls}`, SX + 12, SY + 864 + 30);
-  if (S.heard && performance.now() - S.heardT < (MODE === "sv" ? 2500 : 1500)) {
-    g.fillStyle = TEAL; g.font = MODE === "sv" ? "30px 'Spline Sans Mono', monospace" : "22px 'Spline Sans Mono', monospace"; g.textAlign = "left"; g.fillText("heard: " + (S.heard.length > 30 ? S.heard.slice(0, 29) + "\u2026" : S.heard), SX + 480, SY + 864 + 32);
+  if (S.heard && performance.now() - S.heardT < (MODE !== "full" ? 2500 : 1500)) {
+    g.fillStyle = TEAL; g.font = MODE !== "full" ? "30px 'Spline Sans Mono', monospace" : "22px 'Spline Sans Mono', monospace"; g.textAlign = "left"; g.fillText("heard: " + (S.heard.length > 30 ? S.heard.slice(0, 29) + "\u2026" : S.heard), SX + 480, SY + 864 + 32);
   }
 }
 
@@ -316,11 +362,11 @@ const FPS = { n: 0, t0: performance.now(), last: 0, fps: 0, stalls: 0, log: [] }
 
 async function start() {
   listen();
-  $("go2").disabled = true;                                    // speech must start inside the tap (iOS)
+  $("go2").disabled = true; $("go3").disabled = true;                                    // speech must start inside the tap (iOS)
   $("go").disabled = true; $("msg").textContent = "Starting the camera\u2026";
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false });
-  } catch (e) { $("msg").textContent = "No camera. Tap Allow when Safari asks."; $("go").disabled = false; $("go2").disabled = false; return; }
+  } catch (e) { $("msg").textContent = "No camera. Tap Allow when Safari asks."; $("go").disabled = false; $("go2").disabled = false; $("go3").disabled = false; return; }
   const v = $("video"); v.srcObject = stream; await v.play();
   $("msg").textContent = "Loading hand tracking\u2026";
   const files = await FilesetResolver.forVisionTasks(BASE + "mp/wasm");
@@ -367,14 +413,15 @@ function track(res, v, t) {
 // hand feed used by the rig (no camera): window.__drill.feed(hands)
 // ---------------------------------------------------------------- what his hands do on the board (local, simple, never zooms)
 const F = { pos: {}, scale: {}, rot: {}, flash: {}, dot: {}, sel: new Set(), hover: null, boxNow: null, hist: {}, held: {}, two: null,
-  gone: new Set(), notes: [], undo: [], hovHist: [], moving: null };
+  gone: new Set(), notes: [], undo: [], hovHist: [], moving: null, view: { s: 1, cx: 768, cy: 432 }, board: 2, routes: [], drawing: null };
 function resetF() {
   Object.assign(F, { pos: {}, scale: {}, rot: {}, flash: {}, dot: {}, sel: new Set(), hover: null, boxNow: null, held: {}, two: null,
-    gone: new Set(), notes: [], undo: [], hovHist: [], moving: null });
+    gone: new Set(), notes: [], undo: [], hovHist: [], moving: null, view: { s: 1, cx: 768, cy: 432 }, routes: [], drawing: null });
   for (let j = ITEMS.length - 1; j >= 0; j--) if (ITEMS[j].added) ITEMS.splice(j, 1);
 }
-const toB = (x, y) => [x - SX, y - SY];
+const toB = (x, y) => [(x - SX - 768) / F.view.s + F.view.cx, (y - SY - 432) / F.view.s + F.view.cy];
 function pieceAt(x, y, near = 0) {
+  if (MODE === "final" && F.board !== 2) return null;
   const [bx, by] = toB(x, y); let best = null;
   for (const it of ITEMS) {
     if (F.gone.has(it.id)) continue;
@@ -467,7 +514,7 @@ function handIssue(sh) {
   return null;
 }
 function svTick(t) {
-  const st = S.step; if (!st || MODE !== "sv") return;
+  const st = S.step; if (!st || MODE === "full") return;
   const [kind, , , , , ex] = st, X = ex || {};
   if (S.done) return;
   if (kind === "shape" || kind === "shapemod") {
@@ -510,7 +557,9 @@ function svTick(t) {
     if (!S.coachHold || t > S.coachHold) coach(actLine(nx));
   }
 }
+function nearXY(n) { if (n[0] === "r") return ROUTE[+n.slice(1)]; const it = item(n); return [it.x, it.y]; }
 function actLine(a) {
+  if (a.near) return `Point at ${a.near[0] === "r" ? "the first route dot" : item(a.near).label}, say \u201c${ACT_SAY[a.w]}\u201d`;
   const where = a.at ? (a.at === "g1" ? "the big piece" : item(a.at)?.label || a.at.toUpperCase()) : (a.pt ? "the X" : null);
   const say = "\u201c" + ACT_SAY[a.w] + "\u201d";
   if (a.w === "note") return `Point at ${where}, say ${say} then your words`;
@@ -519,6 +568,8 @@ function actLine(a) {
 // pointer cursor history, so a command lands on what he was pointing at when he started the word
 function hovTrack(t) {
   const c = Object.entries(cur).find(([, q]) => q.pose !== "rest"); if (!c) return;
+  if (F.drawing) { const [bx, by] = toB(c[1].x, c[1].y), l = F.drawing[F.drawing.length - 1];
+    const d = Math.hypot(bx - l[0], by - l[1]); if (d > 14) F.drawing.push([l[0] + (bx - l[0]) * 0.6, l[1] + (by - l[1]) * 0.6]); }
   F.hovHist.push([t, pieceAt(c[1].x, c[1].y, 40), c[1].x, c[1].y, SH[c[0]] ? SH[c[0]].shape : null]);
   while (F.hovHist.length && t - F.hovHist[0][0] > 2500) F.hovHist.shift();
 }
@@ -543,8 +594,8 @@ function command(w, text) {
   const ev = { t: +now().toFixed(3), w, text: text || null, aim: a.id, aim_now: a.now, x: a.x && Math.round(a.x), y: a.y && Math.round(a.y), shape: a.shape, step: S.n, want: nx || null, ok: false };
   REC.voice.push(ev);
   S.heard = w + (text ? ": " + text : ""); S.heardT = t;
-  if (MODE !== "sv" || !S.step || S.step[0] !== "cmd") return;
-  const bx = a.x - SX, by = a.y - SY;
+  if (MODE === "full" || !S.step || S.step[0] !== "cmd") return;
+  const [bx, by] = a.x != null ? toB(a.x, a.y) : [null, null];
   let did = null;
   if (w === "select") { if (a.id) { F.sel.add(a.id); F.flash[a.id] = t; did = a.id; } }
   else if (w === "delete") { const id = a.id || [...F.sel][0]; if (id) { F.gone.add(id); F.sel.delete(id); F.undo.push(["del", id]); did = id; } }
@@ -554,6 +605,13 @@ function command(w, text) {
   else if (w === "here") { if (F.moving && a.x != null) { F.pos[F.moving] = { x: bx, y: by }; F.flash[F.moving] = t; F.moving = null; did = [bx, by]; } }
   else if (w === "combine") { const ids = [...F.sel].filter((i) => !F.gone.has(i)); if (ids.length >= 2) { const g1 = makeGroup(ids); F.sel = new Set([g1.id]); did = g1.id; } }
   else if (w === "break out") { const id = a.id; const g1 = id && item(id); if (g1 && g1.group) { g1.members.forEach((i) => F.gone.delete(i)); ITEMS.splice(ITEMS.indexOf(g1), 1); did = id; } }
+  else if (w === "next board") { if (F.board < 3) { F.board++; F.view = { s: 1, cx: 768, cy: 432 }; did = "board" + F.board; } }
+  else if (w === "last board") { if (F.board > 1) { F.board--; F.view = { s: 1, cx: 768, cy: 432 }; did = "board" + F.board; } }
+  else if (w === "zoom in") { if (a.x != null) { const ns = Math.min(4, F.view.s * 1.8); F.view = { s: ns, cx: bx, cy: by }; did = [bx, by]; } }
+  else if (w === "zoom out") { const ns = Math.max(1, F.view.s / 1.8); F.view = ns === 1 ? { s: 1, cx: 768, cy: 432 } : { ...F.view, s: ns }; did = "out"; }
+  else if (w === "reset view") { F.view = { s: 1, cx: 768, cy: 432 }; did = "reset"; }
+  else if (w === "draw") { if (a.x != null) { F.drawing = [[bx, by]]; did = [bx, by]; } }
+  else if (w === "stop") { if (F.drawing) { if (F.drawing.length > 1) F.routes.push(F.drawing); ev.route_pts = F.drawing.length; F.drawing = null; did = "stop"; } }
   else if (w === "note") { if (a.x != null) { F.notes.push({ x: bx, y: by, text: text || "(no words)", on: a.id }); did = a.id || [bx, by]; } }
   ev.did = did;
   if (!nx) return;
@@ -561,6 +619,7 @@ function command(w, text) {
   if (ok && nx.at) ok = nx.at === "g1" ? !!(did && String(did).startsWith("g")) : did === nx.at || (w === "delete" && did === nx.at);
   if (ok && nx.pt) ok = Array.isArray(did) && Math.hypot(did[0] - nx.pt[0], did[1] - nx.pt[1]) < 110;
   if (ok && nx.shape) ok = a.shape === nx.shape;
+  if (ok && nx.near) { const q = nearXY(nx.near); ok = Array.isArray(did) && Math.hypot(did[0] - q[0], did[1] - q[1]) < 120; }
   if (ok && nx.at && w === "select") ok = did === nx.at;
   ev.ok = ok;
   if (ok) {
@@ -573,6 +632,7 @@ function command(w, text) {
     else if (nx.shape && a.shape !== nx.shape) why = `I saw ${SHAPE_NAME[a.shape] || "no shape"}. Make a ${SHAPE_NAME[nx.shape]} and say it again`;
     else if (nx.at && !a.id) why = "Nothing was under your finger. Point right on it, then say it again";
     else if (nx.at) why = `That landed on ${item(a.id)?.label || "another piece"}. Point right on ${nx.at === "g1" ? "the big piece" : item(nx.at).label} and say it again`;
+    else if (nx.near) why = "That was off target. Point right on it and say it again";
     else why = "That missed the X. Point right on it and say it again";
     coach(why, "warn"); S.coachHold = performance.now() + 3500;
     if (did && !["select", "move"].includes(w)) { /* leave it, he can say undo */ }
@@ -602,7 +662,8 @@ async function run() {
     S.step = st; S.box = dst && dst.box ? boxOf(dst.box) : null; S.txt = txt; S.n = i + 1; S.ok = false;
     S.hint = dur ? "starts on its own" : "say done"; S.trail = {}; S.trailOn = TRAIL_KINDS.has(kind); resetF();
     svReset(); S.done = false; S.svStat = null; S.coachHold = 0; S.expect = ex.acts || null; S.ei = 0;
-    coach(MODE === "sv" ? (ex.coach || (S.expect ? actLine(S.expect[0]) : "")) : "");
+    coach(MODE !== "full" ? (ex.coach || (S.expect && S.expect[0] ? actLine(S.expect[0]) : "")) : "");
+    if (MODE === "final") { F.board = ex.board || 2; if (ex.zoomed) { const z = item(ex.zoomed); F.view = { s: 1.8, cx: z.x, cy: z.y }; } }
     if (ex.setup) makeGroup(ex.setup, "g1");
     S.sig = null; S.wasUp = false; S.upT = 0;
     const tShow = now();
@@ -616,7 +677,7 @@ async function run() {
     } else {
       for (;;) {
         if (S.sig !== null) { how = "voice"; break; }
-        if (MODE !== "sv" && kind !== "intro" && S.wasUp && now() - tGo > 1 && performance.now() - S.upT > 1500 / SPEED) { how = "hands down"; break; }
+        if (MODE === "full" && kind !== "intro" && S.wasUp && now() - tGo > 1 && performance.now() - S.upT > 1500 / SPEED) { how = "hands down"; break; }
         if (now() - tShow > 180) { how = "timeout"; break; }
         await sleep(50);
       }
@@ -647,7 +708,9 @@ for (const b of document.querySelectorAll("[data-s]")) b.onclick = () => signal(
 const WORDS = [["one more time", "again"], ["do it again", "again"], ["go back", "back"], ["skip it", "skip"], ["got it", "next"],
   ["done", "next"], ["yes", "next"], ["yeah", "next"], ["next", "next"], ["ready", "next"], ["again", "again"], ["skip", "skip"], ["back", "back"]];
 // spoken commands (point and say). "break out" is two words, "note" takes the words after it until he pauses
-const CMDS = [["break it out", "break out"], ["break out", "break out"], ["select", "select"], ["this one", "select"], ["delete", "delete"],
+const CMDS = [["next board", "next board"], ["next slide", "next board"], ["last board", "last board"], ["previous board", "last board"],
+  ["go back a board", "last board"], ["zoom in", "zoom in"], ["zoom out", "zoom out"], ["reset view", "reset view"], ["draw", "draw"], ["stop", "stop"],
+  ["merge", "combine"], ["label", "note"], ["break it out", "break out"], ["break out", "break out"], ["select", "select"], ["this one", "select"], ["delete", "delete"],
   ["remove", "delete"], ["undo", "undo"], ["add", "add"], ["move", "move"], ["here", "here"], ["combine", "combine"], ["note", "note"]];
 const NOTE_PAUSE = 1400;
 function hear(words, final, j) {
@@ -656,13 +719,14 @@ function hear(words, final, j) {
   const ws = words.split(/\s+/).filter(Boolean), st = hear.st[j] || (hear.st[j] = { used: 0, note: null });
   if (st.note) {                              // collecting the words of a note
     st.note.text = ws.slice(st.note.from).join(" "); st.note.last = performance.now();
-    if (final) { command("note", st.note.text); hear.noteOpen = null; st.note = null; st.used = ws.length; }
+    if (final) { if (st.note.text) command("note", st.note.text); hear.noteOpen = null; st.note = null; st.used = ws.length; }
     return;
   }
   let k = st.used, ran = false;
   while (k < ws.length) {
     const rest = ws.slice(k).join(" ") + " ";
-    const c = CMDS.find(([w]) => rest.startsWith(w + " "));
+    let c = CMDS.find(([w]) => rest.startsWith(w + " "));
+    if (!c && MODE !== "full" && ws[k] === "no" && k === st.used && F.hover) c = ["no", "note"];   // Safari hears "note" as "no"
     if (c && k - st.used > 1) { st.talky = true; break; }   // a command word inside a sentence is just talk ("move over here later")
     if (c && !st.talky) {
       const n = c[0].split(" ").length;
@@ -674,8 +738,8 @@ function hear(words, final, j) {
   }
   if (!ran) {                                 // pacing words only as a short phrase on their own
     const tail = ws.slice(-3).join(" ");
-    const hit = WORDS.find(([w]) => (" " + tail + " ").includes(" " + w + " ") && (MODE !== "sv" || !["yes", "yeah", "got it", "ready"].includes(w)));
-    const timed = MODE === "sv" && S.step && S.step[3];
+    const hit = WORDS.find(([w]) => (" " + tail + " ").includes(" " + w + " ") && (MODE === "full" || !["yes", "yeah", "got it", "ready", "next"].includes(w)));
+    const timed = MODE !== "full" && S.step && S.step[3];
     if (hit && !timed && ws.length - st.used <= 4 && !st.paced) { st.paced = true; S.heard = hit[0]; S.heardT = performance.now(); signal(hit[1]); }
   }
 }
@@ -706,7 +770,7 @@ async function finish() {
   running = false; S.txt = ""; $("bar").hidden = true;
   if (REC.rec && REC.rec.state !== "inactive") { await new Promise((res) => { REC.rec.onstop = res; REC.rec.stop(); }); }
   stream && stream.getTracks().forEach((t) => t.stop());
-  const sess = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15).replace("T", "-") + (MODE === "sv" ? "-shapes-voice" : "-phone-drill");
+  const sess = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15).replace("T", "-") + (MODE === "sv" ? "-shapes-voice" : MODE === "final" ? "-stark-final" : "-phone-drill");
   const meta = { session: sess, source: "phone", ua: navigator.userAgent, reach: REACH, tune: TUNE, mime: REC.mime,
     screen: [W, H], sheet: [SX, SY], route: ROUTE, items: ITEMS.map(({ id, x, y, hit }) => ({ id, x, y, hit })),
     mode: MODE, lookback: LOOKBACK, steps: STEPS, video_w: $("video").videoWidth, video_h: $("video").videoHeight, orientation: screen.orientation?.type || "", fps: FPS.log, stalls: FPS.stalls };
@@ -728,9 +792,10 @@ $("share").onclick = async () => {
   try { if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: "Hand training" }); else $("links").scrollIntoView(); }
   catch (_) {}
 };
-function pick(m) { MODE = m; STEPS = m === "sv" ? STEPS_SV : STEPS_FULL; window.__drill.STEPS = STEPS; start(); }
+function pick(m) { MODE = m; STEPS = m === "sv" ? STEPS_SV : m === "final" ? STEPS_FINAL : STEPS_FULL; window.__drill.STEPS = STEPS; start(); }
 $("go").onclick = () => pick("full");
 $("go2").onclick = () => pick("sv");
+$("go3").onclick = () => pick("final");
 if (params.get("mode") === "sv") { MODE = "sv"; STEPS = STEPS_SV; }
 window.__drill = { signal, S, cur, REC, handsFromResult, onHands, STEPS };
 window.__drillF = F;
