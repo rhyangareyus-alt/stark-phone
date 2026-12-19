@@ -19,7 +19,7 @@ for (let i = 0; i < 8; i++) ITEMS.push({ id: "p" + (i + 1), x: 1080 + (i % 4) * 
 const ROUTE = [[150, 740], [330, 690], [470, 760], [640, 700], [800, 770], [980, 690], [1150, 760], [1380, 700]];
 const item = (id) => ITEMS.find((i) => i.id === id);
 
-const STEPS = (() => {
+const STEPS_FULL = (() => {
   const s = [["intro", null, "Hand training. Say done to start", 0, null],
     ["away", null, "Hands out of view", 3, null], ["rest", null, "Hands in view, relaxed", 5, null]];
   for (const u of ["da1", "dc3", "db2", "da4"]) s.push(["aim", u, "Point at the ring. Hold still", 0, null]);
@@ -42,7 +42,43 @@ const STEPS = (() => {
   s.push(["talk", null, "Talk with your hands", 10, null], ["rest", null, "Hands down. All done", 3, null]);
   return s;
 })();
-const TRAIL_KINDS = new Set(["trace", "slowtrace", "circle", "idea"]);   // pinch leaves ink only where the step is drawing
+const TRAIL_KINDS = new Set(["trace", "slowtrace", "circle", "idea"]);
+// ---------------------------------------------------------------- shapes and voice (Dec 19): every step says exactly what to do and what to say
+// extra (6th field): shape steps {shape, hand, move, seq, mod}, voice steps {acts:[{w, at, pt, shape}], setup}
+const X1 = [900, 560], X2 = [1000, 420];
+const STEPS_SV = [
+  ["intro", null, "Shapes and voice. Say done to start", 0, null, { coach: "I'll tell you what to do on every step. When the line turns green, say done." }],
+  ["shape", null, "Point: index finger up, hold it", 0, null, { shape: "point" }],
+  ["shape", null, "Peace sign: index and middle up", 0, null, { shape: "peace" }],
+  ["shape", null, "Three up: index, middle and ring", 0, null, { shape: "three" }],
+  ["shape", null, "Open palm, fingers spread", 0, null, { shape: "open" }],
+  ["shape", null, "Fist", 0, null, { shape: "fist" }],
+  ["shape", null, "Pinch: thumb and index firmly together", 0, null, { shape: "pinch" }],
+  ["shapemove", null, "Peace sign, move it slowly around", 0, null, { shape: "peace", move: 700 }],
+  ["shapemove", null, "Three up, move it slowly around", 0, null, { shape: "three", move: 700 }],
+  ["shapemove", null, "Open palm, move it slowly around", 0, null, { shape: "open", move: 700 }],
+  ["shapeseq", null, "Change: point, peace, three, palm", 0, null, { seq: ["point", "peace", "three", "open"] }],
+  ["shape", null, "Left hand: peace sign", 0, null, { shape: "peace", hand: "L" }],
+  ["shape", null, "Left hand: three up", 0, null, { shape: "three", hand: "L" }],
+  ["shapemod", null, "Right hand points, left shows peace", 0, null, { shape: "peace", hand: "L", mod: true }],
+  ["shapemod", null, "Right hand points, left open palm", 0, null, { shape: "open", hand: "L", mod: true }],
+  ["shapetalk", null, "Talk with your hands. No shapes on purpose", 10, null, {}],
+  ["intro", null, "Now voice. Point, then say the word", 0, null, { coach: "Point right on the piece first, then say the word. Say done to start." }],
+  ["cmd", "da2", "Point at A2. Say: select", 0, null, { acts: [{ w: "select", at: "da2" }] }],
+  ["cmd", "db3", "Point at B3, say delete. Then say undo", 0, null, { acts: [{ w: "delete", at: "db3" }, { w: "undo" }] }],
+  ["cmd", null, "Point at the X. Say: add", 0, X1, { acts: [{ w: "add", pt: X1 }] }],
+  ["cmd", "dc1", "Point at C1, say move. Point at X, say here", 0, X2, { acts: [{ w: "move", at: "dc1" }, { w: "here", pt: X2 }] }],
+  ["cmd", "da3", "Select A3, select A4, then say combine", 0, null, { acts: [{ w: "select", at: "da3" }, { w: "select", at: "da4" }, { w: "combine" }] }],
+  ["cmd", "g1", "Point at the big piece. Say: break out", 0, null, { setup: ["db1", "db2"], acts: [{ w: "break out", at: "g1" }] }],
+  ["cmd", "db4", "Point at B4. Say: note, then a few words", 0, null, { acts: [{ w: "note", at: "db4" }] }],
+  ["cmd", "dc2", "Fast: delete C2, then delete C3", 0, null, { acts: [{ w: "delete", at: "dc2" }, { w: "delete", at: "dc3" }] }],
+  ["cmd", "da1", "Peace sign over A1. Say: select", 0, null, { acts: [{ w: "select", at: "da1", shape: "peace" }] }],
+  ["voicetalk", null, "Talk normally, nothing should change", 12, null, {}],
+  ["rest", null, "Hands down. All done", 3, null, {}],
+];
+let STEPS = STEPS_FULL, MODE = "full";
+const SHAPE_NAME = { point: "point", peace: "peace", three: "three up", open: "open palm", fist: "fist", pinch: "pinch", other: "no clear shape" };
+const ACT_SAY = { select: "select", delete: "delete", undo: "undo", add: "add", move: "move", here: "here", combine: "combine", "break out": "break out", note: "note" };   // pinch leaves ink only where the step is drawing
 function boxOf(ids) {
   const its = ids.map(item), pad = ids[0].startsWith("p") ? 30 : 70;
   return [Math.min(...its.map((i) => i.x)) - pad, Math.min(...its.map((i) => i.y)) - pad,
@@ -50,7 +86,7 @@ function boxOf(ids) {
 }
 
 // ---------------------------------------------------------------- tracking pipeline (twin of phone.js, TUNE defaults)
-const TUNE = { euro_mincut: 1.4, euro_beta: 6, euro_dcut: 1.0, pinch_on: 0.33, pinch_off: 0.45, curl_on: 0.85, curl_off: 0.95,
+const TUNE = { euro_mincut: 1.4, euro_beta: 6, euro_dcut: 1.0, pinch_on: 0.22, pinch_off: 0.30, curl_on: 0.85, curl_off: 0.95,
   debounce: 2, born_ms: 600 };
 try { Object.assign(TUNE, JSON.parse(params.get("tune") || "{}")); } catch (_) {}
 class OneEuro {
@@ -92,7 +128,26 @@ function mapToTV(p) {
   const span = 0.75 - 0.4 * REACH / 100;
   return { x: (1 - p.x - (0.5 - span / 2)) / span, y: (p.y - (0.45 - span * 0.42)) / (span * 0.84) };
 }
-const tracks = {}, cur = {};
+const tracks = {}, cur = {}, SH = {};
+// finger count shapes: what each hand shows (needs 3 frames in a row to change)
+function shapeOf(lm, pose) {
+  const ext = (tip, pip) => d2(lm[tip], lm[0]) > d2(lm[pip], lm[0]) * 1.12;
+  const i = ext(8, 6), m = ext(12, 10), r = ext(16, 14), p = ext(20, 18);
+  if (pose === "pinch") return "pinch";
+  if (pose === "fist" || pose === "rest") return "fist";
+  if (i && m && r && p) return "open";
+  if (i && m && r && !p) return "three";
+  if (i && m && !r && !p) return "peace";
+  if (i && !m && !r && !p) return "point";
+  return "other";
+}
+function shapeTrack(k, lm, pose, t) {
+  const raw = shapeOf(lm, pose), sh = SH[k] || (SH[k] = { shape: raw, since: t, cand: null, n: 0 });
+  if (raw === sh.shape) sh.cand = null;
+  else if (raw === sh.cand) { if (++sh.n >= 3) { sh.shape = raw; sh.since = t; sh.cand = null; } }
+  else { sh.cand = raw; sh.n = 1; }
+  sh.size = d2(lm[0], lm[9]); sh.edge = lm.some((q) => q.x < 0.02 || q.x > 0.98 || q.y < 0.02 || q.y > 0.98); sh.t = t; sh.raw = raw;
+}
 function handsFromResult(res, t) {
   const out = [], lms = res.landmarks || [];
   for (let i = 0; i < Math.min(2, lms.length); i++) {
@@ -102,6 +157,7 @@ function handsFromResult(res, t) {
     const tr = tracks[k] || (tracks[k] = { fx: new OneEuro(), fy: new OneEuro(), pose: "other", cand: null, candN: 0,
       anchorPose: null, off: { x: 0, y: 0 }, last: null });
     let pose = classify(lm, tr.pose);
+    shapeTrack(k, lm, pose, t);
     if (tr.born === undefined) tr.born = t;
     if (pose === "pinch" && tr.pose !== "pinch" && t - tr.born < TUNE.born_ms) pose = "other";
     if (pose !== tr.pose) {
@@ -119,7 +175,7 @@ function handsFromResult(res, t) {
     tr.held = sent === "fist";
     out.push({ k, x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)), pose: sent });
   }
-  for (const k of Object.keys(tracks)) if (!out.some((h) => h.k === k)) delete tracks[k];
+  for (const k of Object.keys(tracks)) if (!out.some((h) => h.k === k)) { delete tracks[k]; delete SH[k]; }
   // engine side steadier cursor (CUR_SMOOTH_PX 90), for the display only
   for (const h of out) {
     let rx = h.x * W, ry = h.y * H; const c = cur[h.k];
@@ -158,11 +214,17 @@ function draw() {
   });
   const pnow = performance.now();
   for (const it of ITEMS) {
+    if (F.gone.has(it.id)) continue;
     const p = F.pos[it.id] || it, sc2 = F.scale[it.id] || 1, rot = F.rot[it.id] || 0;
     const hot = F.flash[it.id] && pnow - F.flash[it.id] < 600, sel = F.sel.has(it.id), hov = F.hover === it.id;
     g.save(); g.translate(p.x, p.y); g.rotate(rot); g.scale(sc2, sc2);
     g.strokeStyle = hot ? CORAL : TEAL; g.lineWidth = hot || sel ? 5 : 3;
-    if (it.unit) {
+    if (it.group) {
+      if (hov || sel || hot) { g.fillStyle = hot ? "#E0522B33" : "#0B6E7822"; g.fillRect(-80, -48, 160, 96); }
+      g.strokeRect(-80, -48, 160, 96); g.beginPath(); g.moveTo(-80, -48); g.lineTo(80, 48); g.moveTo(80, -48); g.lineTo(-80, 48); g.stroke();
+      g.beginPath(); g.moveTo(-14, -60); g.lineTo(-14, -74); g.moveTo(14, -60); g.lineTo(14, -74); g.stroke();
+      g.fillStyle = INK; g.font = "28px 'Spline Sans Mono', monospace"; g.textAlign = "center"; g.fillText(it.label, 0, 82);
+    } else if (it.unit) {
       if (hov || sel || hot) { g.fillStyle = hot ? "#E0522B33" : "#0B6E7822"; g.fillRect(-50, -32, 100, 64); }
       g.strokeRect(-50, -32, 100, 64);
       g.beginPath(); g.moveTo(-50, -32); g.lineTo(50, 32); g.moveTo(50, -32); g.lineTo(-50, 32); g.stroke();
@@ -173,6 +235,11 @@ function draw() {
     }
     g.restore();
   }
+  for (const n of F.notes) {                  // spoken notes pinned where he pointed
+    g.fillStyle = CORAL; g.beginPath(); g.arc(n.x, n.y, 12, 0, 7); g.fill();
+    g.font = "30px 'Host Grotesk', sans-serif"; g.textAlign = "left"; const w = g.measureText(n.text).width + 28;
+    g.fillStyle = "#0E1C21E8"; g.fillRect(n.x + 20, n.y - 54, w, 46); g.fillStyle = "#fff"; g.fillText(n.text, n.x + 34, n.y - 20);
+  }
   // a box being drawn (one hand: pinch start to now, two hands: between the pinches)
   if (F.boxNow) { const [x0, y0, x1, y1] = F.boxNow; g.strokeStyle = TEAL; g.lineWidth = 4; g.setLineDash([12, 8]);
     g.fillStyle = "#0B6E7814"; g.fillRect(Math.min(x0, x1) - SX, Math.min(y0, y1) - SY, Math.abs(x1 - x0), Math.abs(y1 - y0));
@@ -181,8 +248,15 @@ function draw() {
   if (S.step) {
     const [kind, iid, , , dst] = S.step, it = iid && item(iid);
     g.strokeStyle = CORAL; g.lineWidth = 5;
-    if (it && !F.pos[iid]) { g.lineWidth = 4; g.beginPath(); g.arc(it.x, it.y, iid.startsWith("p") ? 28 : 74, 0, 7); g.stroke(); g.lineWidth = 5; }
-    if (dst && dst.box) { const [x0, y0, x1, y1] = S.box; g.setLineDash([16, 10]); g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]); }
+    const nx = S.expect && S.expect[S.ei];
+    if (nx) {
+      const ti = nx.at && item(nx.at), tp = ti && (F.pos[nx.at] || ti);
+      if (tp && !F.gone.has(nx.at)) { g.lineWidth = 4; g.beginPath(); g.arc(tp.x, tp.y, ti.group ? 108 : 74, 0, 7); g.stroke(); g.lineWidth = 5; }
+      if (nx.pt) { const [dx, dy] = nx.pt; g.lineWidth = 6; g.beginPath(); g.moveTo(dx - 30, dy - 30); g.lineTo(dx + 30, dy + 30); g.moveTo(dx - 30, dy + 30); g.lineTo(dx + 30, dy - 30); g.stroke(); }
+    } else if (kind === "cmd") { /* all done, no target */ }
+    else if (it && !F.pos[iid]) { g.lineWidth = 4; g.beginPath(); g.arc(it.x, it.y, iid.startsWith("p") ? 28 : 74, 0, 7); g.stroke(); g.lineWidth = 5; }
+    if (kind === "cmd") { /* targets drawn above */ }
+    else if (dst && dst.box) { const [x0, y0, x1, y1] = S.box; g.setLineDash([16, 10]); g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]); }
     else if (dst) { const [dx, dy] = dst; g.lineWidth = 6; g.beginPath(); g.moveTo(dx - 30, dy - 30); g.lineTo(dx + 30, dy + 30); g.moveTo(dx - 30, dy + 30); g.lineTo(dx + 30, dy - 30); g.stroke(); }
   }
   g.strokeStyle = "#0B6E78D0"; g.lineWidth = 5;
@@ -201,6 +275,19 @@ function draw() {
     g.fillStyle = "#FFFFFFB0"; g.textAlign = "right"; g.fillText(S.hint || "", x + w - 26, 70);
     g.textAlign = "left"; g.fillStyle = S.ok ? "#7FE0C2" : "#fff"; g.font = "58px 'Host Grotesk', sans-serif"; g.fillText(S.txt, x + 170, 78);
   }
+  // coach line inside the top of the board: what to do next, what it sees, what went wrong
+  if (S.coach && S.step) {
+    g.font = "44px 'Host Grotesk', sans-serif"; g.textAlign = "left";
+    const w = Math.min(1500, g.measureText(S.coach).width + 48);
+    g.fillStyle = S.coachOk ? "#0B6E78" : (S.coachWarn ? "#E0522B" : "#FFFFFF"); g.beginPath();
+    g.roundRect ? g.roundRect(SX + 18, SY + 16, w, 70, 16) : g.rect(SX + 18, SY + 16, w, 70); g.fill();
+    g.fillStyle = S.coachOk || S.coachWarn ? "#fff" : INK; g.fillText(S.coach, SX + 42, SY + 66);
+  }
+  if (MODE === "sv" && S.step) {             // what each hand shows right now
+    g.font = "30px 'Spline Sans Mono', monospace"; g.textAlign = "right";
+    const parts = Object.entries(SH).map(([k, v]) => (k === "L" ? "left " : "right ") + (SHAPE_NAME[v.shape] || v.shape));
+    g.fillStyle = TEAL; g.fillText(parts.length ? "I see: " + parts.join(" \u00b7 ") : "I see: no hands", SX + 1536 - 16, SY + 864 + 32);
+  }
   // cursors
   for (const c of Object.values(cur)) {
     if (c.pose === "rest" || c.y > SY + 874 || c.x < SX - 10 || c.x > SX + 1546) continue;   // off the board: no cursor
@@ -214,24 +301,26 @@ function draw() {
   }
   g.fillStyle = "#0B6E78"; g.font = "26px 'Spline Sans Mono', monospace"; g.textAlign = "left";
   g.fillText(`tracking ${FPS.fps} fps \u00b7 stalls ${FPS.stalls}`, SX + 12, SY + 864 + 30);
-  if (S.heard && performance.now() - S.heardT < 1500) {
-    g.fillStyle = TEAL; g.font = "22px 'Spline Sans Mono', monospace"; g.textAlign = "right"; g.fillText("heard: " + S.heard, W - 40, H - 30);
+  if (S.heard && performance.now() - S.heardT < (MODE === "sv" ? 2500 : 1500)) {
+    g.fillStyle = TEAL; g.font = MODE === "sv" ? "30px 'Spline Sans Mono', monospace" : "22px 'Spline Sans Mono', monospace"; g.textAlign = "left"; g.fillText("heard: " + (S.heard.length > 30 ? S.heard.slice(0, 29) + "\u2026" : S.heard), SX + 480, SY + 864 + 32);
   }
 }
 
 // ---------------------------------------------------------------- run state + recording
-const S = { step: null, txt: "", hint: "", n: 0, ok: false, trail: {}, sig: null, upT: 0, wasUp: false, heard: "", heardT: 0 };
-const REC = { t0: 0, frames: [], steps: [], chunks: [], mime: "", rec: null };
+const S = { step: null, txt: "", hint: "", n: 0, ok: false, trail: {}, sig: null, upT: 0, wasUp: false, heard: "", heardT: 0,
+  coach: "", coachOk: false, coachWarn: false, coachHold: 0, expect: null, ei: 0, done: false, svStat: null };
+const REC = { t0: 0, frames: [], steps: [], chunks: [], mime: "", rec: null, voice: [], speech: [] };
 const now = () => (performance.now() - REC.t0) / 1000;
 let stream = null, lmk = null, running = false;
 const FPS = { n: 0, t0: performance.now(), last: 0, fps: 0, stalls: 0, log: [] };
 
 async function start() {
-  listen();                                    // speech must start inside the tap (iOS)
+  listen();
+  $("go2").disabled = true;                                    // speech must start inside the tap (iOS)
   $("go").disabled = true; $("msg").textContent = "Starting the camera\u2026";
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false });
-  } catch (e) { $("msg").textContent = "No camera. Tap Allow when Safari asks."; $("go").disabled = false; return; }
+  } catch (e) { $("msg").textContent = "No camera. Tap Allow when Safari asks."; $("go").disabled = false; $("go2").disabled = false; return; }
   const v = $("video"); v.srcObject = stream; await v.play();
   $("msg").textContent = "Loading hand tracking\u2026";
   const files = await FilesetResolver.forVisionTasks(BASE + "mp/wasm");
@@ -268,7 +357,7 @@ function track(res, v, t) {
     REC.frames.push({ t: +now().toFixed(4), pt: Math.round(t), vt: +(v.currentTime - (REC.vt0 || 0)).toFixed(3),
       lm: (res.landmarks || []).map((l) => l.map((p) => [+p.x.toFixed(4), +p.y.toFixed(4), +p.z.toFixed(4)])),
       hd: (res.handednesses || []).map((h) => [h?.[0]?.categoryName || "", +(h?.[0]?.score || 0).toFixed(3)]),
-      in: hands.map(({ k, x, y, pose }) => ({ k, x: +x.toFixed(4), y: +y.toFixed(4), pose })) });
+      in: hands.map(({ k, x, y, pose }) => ({ k, x: +x.toFixed(4), y: +y.toFixed(4), pose, sh: SH[k] ? SH[k].shape : null })) });
     onHands(t);
     // tracking rate and stalls (the mirroring test: does tracking keep up while the screen is mirrored)
     FPS.n++; if (FPS.last && t - FPS.last > 250) FPS.stalls++; FPS.last = t;
@@ -277,18 +366,25 @@ function track(res, v, t) {
 }
 // hand feed used by the rig (no camera): window.__drill.feed(hands)
 // ---------------------------------------------------------------- what his hands do on the board (local, simple, never zooms)
-const F = { pos: {}, scale: {}, rot: {}, flash: {}, dot: {}, sel: new Set(), hover: null, boxNow: null, hist: {}, held: {}, two: null };
-function resetF() { Object.assign(F, { pos: {}, scale: {}, rot: {}, flash: {}, dot: {}, sel: new Set(), hover: null, boxNow: null, held: {}, two: null }); }
+const F = { pos: {}, scale: {}, rot: {}, flash: {}, dot: {}, sel: new Set(), hover: null, boxNow: null, hist: {}, held: {}, two: null,
+  gone: new Set(), notes: [], undo: [], hovHist: [], moving: null };
+function resetF() {
+  Object.assign(F, { pos: {}, scale: {}, rot: {}, flash: {}, dot: {}, sel: new Set(), hover: null, boxNow: null, held: {}, two: null,
+    gone: new Set(), notes: [], undo: [], hovHist: [], moving: null });
+  for (let j = ITEMS.length - 1; j >= 0; j--) if (ITEMS[j].added) ITEMS.splice(j, 1);
+}
 const toB = (x, y) => [x - SX, y - SY];
 function pieceAt(x, y, near = 0) {
   const [bx, by] = toB(x, y); let best = null;
   for (const it of ITEMS) {
+    if (F.gone.has(it.id)) continue;
     const p = F.pos[it.id] || it, [dx, dy, w, h] = it.hit;
     if (bx >= p.x + dx && bx <= p.x + dx + w && by >= p.y + dy && by <= p.y + dy + h) {
       const d = Math.hypot(bx - p.x, by - p.y); if (!best || d < best[0]) best = [d, it.id];
     }
   }
   if (!best && near) for (const it of ITEMS) {      // a grab may land just off the piece: take the closest within reach
+    if (F.gone.has(it.id)) continue;
     const p = F.pos[it.id] || it, d = Math.hypot(bx - p.x, by - p.y);
     if (d < near && (!best || d < best[0])) best = [d, it.id];
   }
@@ -351,8 +447,141 @@ function selectBox() {
   F.sel = new Set(ITEMS.filter((it) => { const p = F.pos[it.id] || it; return p.x >= ax && p.x <= bx && p.y >= ay && p.y <= by; }).map((it) => it.id));
 }
 
+// ---------------------------------------------------------------- shapes and voice: coaching, success checks, spoken commands
+const SV = { hold: 0, holdT: 0, moved: 0, kept: 0, seen: 0, lastXY: null, seqI: 0, seqT: 0, talk: {}, coachT: 0 };
+function svReset() { Object.assign(SV, { hold: 0, holdT: 0, moved: 0, kept: 0, seen: 0, lastXY: null, seqI: 0, seqT: 0, talk: {}, coachT: 0 }); }
+function coach(txt, kind = "") { S.coach = txt; S.coachOk = kind === "ok"; S.coachWarn = kind === "warn"; }
+const TIPS = {
+  point: { peace: "Fold your middle finger down", other: "Only the index finger up, curl the rest", open: "Curl the other fingers in", three: "Fold middle and ring down" },
+  peace: { point: "Lift your middle finger too, make a V", three: "Fold your ring finger down", open: "Fold ring and pinky down", other: "Index and middle up, spread in a V" },
+  three: { peace: "Lift your ring finger too", open: "Fold your pinky down", point: "Lift middle and ring too", other: "Index, middle and ring up, pinky down" },
+  open: { three: "Lift your pinky too", peace: "Lift ring and pinky too", other: "Spread all fingers wide, palm to the camera", point: "Open your whole hand" },
+  fist: { other: "Close all fingers tight", open: "Close your hand", point: "Fold your index finger too" },
+  pinch: { other: "Touch thumb and index tip firmly, curl the rest", point: "Bring your thumb onto your index tip", open: "Curl ring and pinky, then pinch" },
+};
+function svHand(want) { return want === "L" ? SH.L : (SH.R || (!SH.L ? null : null)); }
+function handIssue(sh) {
+  if (!sh) return "I can't see that hand. Raise it into view";
+  if (sh.edge) return "Part of your hand is off camera. Move it to the middle";
+  if (sh.size < 0.09) return "Your hand looks small. Come closer or make it bigger";
+  return null;
+}
+function svTick(t) {
+  const st = S.step; if (!st || MODE !== "sv") return;
+  const [kind, , , , , ex] = st, X = ex || {};
+  if (S.done) return;
+  if (kind === "shape" || kind === "shapemod") {
+    const sh = X.hand === "L" ? SH.L : SH.R, rp = kind === "shapemod" ? SH.R : null;
+    const issue = handIssue(sh) || (kind === "shapemod" && (!rp ? "Bring your right hand up and point" : null));
+    const good = !issue && sh.shape === X.shape && (!rp || rp.shape === "point");
+    if (good) { if (!SV.hold) SV.hold = t; const h = (t - SV.hold) / 1000; coach(h >= 1.5 ? "Got it. Say done" : `Hold it\u2026 ${h.toFixed(1)} s`, h >= 1.5 ? "ok" : ""); if (h >= 1.5) S.done = true; }
+    else {
+      SV.hold = 0;
+      if (!SV.bad) SV.bad = t;
+      const tip = issue || (kind === "shapemod" && rp && rp.shape !== "point" ? "Right hand: index finger only" : (TIPS[X.shape] || {})[sh.shape] || TIPS[X.shape].other);
+      if (t - SV.bad > 900) coach(tip, "warn");
+    }
+    if (good) SV.bad = 0;
+  } else if (kind === "shapemove") {
+    const sh = SH.R, c = cur.R, issue = handIssue(sh);
+    if (issue) { coach(issue, "warn"); return; }
+    SV.seen++; if (sh.shape === X.shape) SV.kept++;
+    if (c && SV.lastXY) SV.moved += Math.hypot(c.x - SV.lastXY[0], c.y - SV.lastXY[1]);
+    SV.lastXY = c ? [c.x, c.y] : null;
+    const pct = Math.round(100 * SV.kept / SV.seen);
+    if (sh.shape !== X.shape) coach((TIPS[X.shape] || {})[sh.shape] || "Keep the " + SHAPE_NAME[X.shape], "warn");
+    else coach(`Keep moving\u2026 ${Math.min(100, Math.round(100 * SV.moved / X.move))}%  (shape held ${pct}%)`);
+    if (SV.moved >= X.move) { S.done = true; coach(`Got it, shape held ${pct}%. Say done`, "ok"); S.svStat = { kept_pct: pct }; }
+  } else if (kind === "shapeseq") {
+    const sh = SH.R, want = X.seq[SV.seqI];
+    if (handIssue(sh)) { coach(handIssue(sh), "warn"); return; }
+    if (sh.shape === want) { if (!SV.seqT) SV.seqT = t; if (t - SV.seqT > 400) { SV.seqI++; SV.seqT = 0; } }
+    else SV.seqT = 0;
+    if (SV.seqI >= X.seq.length) { S.done = true; coach("Got all four. Say done", "ok"); }
+    else coach(`Now: ${SHAPE_NAME[X.seq[SV.seqI]]}   (${SV.seqI} of ${X.seq.length})`);
+  } else if (kind === "shapetalk" || kind === "voicetalk") {
+    SV.prev = SV.prev || {};
+    for (const [k, v] of Object.entries(SH)) { if (SV.prev[k] !== v.shape && ["peace", "three", "point"].includes(v.shape)) SV.talk[v.shape] = (SV.talk[v.shape] || 0) + 1; SV.prev[k] = v.shape; }
+    S.svStat = { shapes_seen: SV.talk };
+    coach(kind === "shapetalk" ? "Just talk and move like normal" : "Talk about anything. Don't say the command words");
+  } else if (kind === "cmd") {
+    const nx = S.expect[S.ei];
+    if (!nx) return;
+    if (!S.coachHold || t > S.coachHold) coach(actLine(nx));
+  }
+}
+function actLine(a) {
+  const where = a.at ? (a.at === "g1" ? "the big piece" : item(a.at)?.label || a.at.toUpperCase()) : (a.pt ? "the X" : null);
+  const say = "\u201c" + ACT_SAY[a.w] + "\u201d";
+  if (a.w === "note") return `Point at ${where}, say ${say} then your words`;
+  return where ? `Point at ${where}${a.shape ? " with a " + SHAPE_NAME[a.shape] : ""}, say ${say}` : `Say ${say}`;
+}
+// pointer cursor history, so a command lands on what he was pointing at when he started the word
+function hovTrack(t) {
+  const c = Object.entries(cur).find(([, q]) => q.pose !== "rest"); if (!c) return;
+  F.hovHist.push([t, pieceAt(c[1].x, c[1].y, 40), c[1].x, c[1].y, SH[c[0]] ? SH[c[0]].shape : null]);
+  while (F.hovHist.length && t - F.hovHist[0][0] > 2500) F.hovHist.shift();
+}
+const LOOKBACK = [700, 150];                  // ms before the word was recognized
+function aimAt(t) {
+  const w = F.hovHist.filter((h) => t - h[0] <= LOOKBACK[0] && t - h[0] >= LOOKBACK[1]), cnt = {};
+  for (const h of w) if (h[1]) cnt[h[1]] = (cnt[h[1]] || 0) + 1;
+  const id = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  const last = w[w.length - 1] || F.hovHist[F.hovHist.length - 1];
+  const shapes = {}; for (const h of w) if (h[4]) shapes[h[4]] = (shapes[h[4]] || 0) + 1;
+  const shape = Object.entries(shapes).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  return { id, x: last ? last[2] : null, y: last ? last[3] : null, shape, now: F.hover };
+}
+let gN = 0;
+function makeGroup(ids, id) {
+  const ps = ids.map((i) => F.pos[i] || item(i)), x = ps.reduce((a, p) => a + p.x, 0) / ps.length, y = ps.reduce((a, p) => a + p.y, 0) / ps.length;
+  const g1 = { id: id || "g" + ++gN, label: ids.map((i) => item(i).label).join("+"), x, y, hit: [-90, -60, 180, 150], unit: true, group: true, added: true, members: ids };
+  ITEMS.push(g1); ids.forEach((i) => F.gone.add(i)); return g1;
+}
+function command(w, text) {
+  const t = performance.now(), a = aimAt(t), nx = S.expect ? S.expect[S.ei] : null;
+  const ev = { t: +now().toFixed(3), w, text: text || null, aim: a.id, aim_now: a.now, x: a.x && Math.round(a.x), y: a.y && Math.round(a.y), shape: a.shape, step: S.n, want: nx || null, ok: false };
+  REC.voice.push(ev);
+  S.heard = w + (text ? ": " + text : ""); S.heardT = t;
+  if (MODE !== "sv" || !S.step || S.step[0] !== "cmd") return;
+  const bx = a.x - SX, by = a.y - SY;
+  let did = null;
+  if (w === "select") { if (a.id) { F.sel.add(a.id); F.flash[a.id] = t; did = a.id; } }
+  else if (w === "delete") { const id = a.id || [...F.sel][0]; if (id) { F.gone.add(id); F.sel.delete(id); F.undo.push(["del", id]); did = id; } }
+  else if (w === "undo") { const u = F.undo.pop(); if (u && u[0] === "del") { F.gone.delete(u[1]); did = "undo"; } else if (u && u[0] === "add") { F.gone.add(u[1]); did = "undo"; } }
+  else if (w === "add") { if (a.x != null) { const n = { id: "n" + ++gN, label: "NEW", x: bx, y: by, hit: [-58, -42, 116, 114], unit: true, added: true }; ITEMS.push(n); F.undo.push(["add", n.id]); F.flash[n.id] = t; did = [bx, by]; } }
+  else if (w === "move") { if (a.id) { F.moving = a.id; F.flash[a.id] = t; did = a.id; } }
+  else if (w === "here") { if (F.moving && a.x != null) { F.pos[F.moving] = { x: bx, y: by }; F.flash[F.moving] = t; F.moving = null; did = [bx, by]; } }
+  else if (w === "combine") { const ids = [...F.sel].filter((i) => !F.gone.has(i)); if (ids.length >= 2) { const g1 = makeGroup(ids); F.sel = new Set([g1.id]); did = g1.id; } }
+  else if (w === "break out") { const id = a.id; const g1 = id && item(id); if (g1 && g1.group) { g1.members.forEach((i) => F.gone.delete(i)); ITEMS.splice(ITEMS.indexOf(g1), 1); did = id; } }
+  else if (w === "note") { if (a.x != null) { F.notes.push({ x: bx, y: by, text: text || "(no words)", on: a.id }); did = a.id || [bx, by]; } }
+  ev.did = did;
+  if (!nx) return;
+  let ok = nx.w === w;
+  if (ok && nx.at) ok = nx.at === "g1" ? !!(did && String(did).startsWith("g")) : did === nx.at || (w === "delete" && did === nx.at);
+  if (ok && nx.pt) ok = Array.isArray(did) && Math.hypot(did[0] - nx.pt[0], did[1] - nx.pt[1]) < 110;
+  if (ok && nx.shape) ok = a.shape === nx.shape;
+  if (ok && nx.at && w === "select") ok = did === nx.at;
+  ev.ok = ok;
+  if (ok) {
+    S.ei++;
+    if (S.ei >= S.expect.length) { S.done = true; coach("That worked. Say done", "ok"); S.coachHold = 0; }
+    else { coach("Good. " + actLine(S.expect[S.ei]), "ok"); S.coachHold = performance.now() + 1600; }
+  } else {
+    let why;
+    if (nx.w !== w) why = `I heard \u201c${w}\u201d. This one is ${actLine(nx).toLowerCase()}`;
+    else if (nx.shape && a.shape !== nx.shape) why = `I saw ${SHAPE_NAME[a.shape] || "no shape"}. Make a ${SHAPE_NAME[nx.shape]} and say it again`;
+    else if (nx.at && !a.id) why = "Nothing was under your finger. Point right on it, then say it again";
+    else if (nx.at) why = `That landed on ${item(a.id)?.label || "another piece"}. Point right on ${nx.at === "g1" ? "the big piece" : item(nx.at).label} and say it again`;
+    else why = "That missed the X. Point right on it and say it again";
+    coach(why, "warn"); S.coachHold = performance.now() + 3500;
+    if (did && !["select", "move"].includes(w)) { /* leave it, he can say undo */ }
+  }
+}
+
 function onHands(t) {
   feedback(t);
+  hovTrack(performance.now()); svTick(performance.now());
   const cs = Object.values(cur);
   if (cs.some((c) => c.pose !== "rest" && c.y < H * 0.97)) { S.upT = performance.now(); S.wasUp = true; }
   if (S.trailOn) for (const [k, c] of Object.entries(cur)) {
@@ -369,8 +598,12 @@ async function run() {
   let i = 0;
   while (i < STEPS.length && running) {
     const st = STEPS[i], [kind, iid, txt, dur, dst] = st, it = iid && item(iid);
+    const ex = st[5] || {};
     S.step = st; S.box = dst && dst.box ? boxOf(dst.box) : null; S.txt = txt; S.n = i + 1; S.ok = false;
     S.hint = dur ? "starts on its own" : "say done"; S.trail = {}; S.trailOn = TRAIL_KINDS.has(kind); resetF();
+    svReset(); S.done = false; S.svStat = null; S.coachHold = 0; S.expect = ex.acts || null; S.ei = 0;
+    coach(MODE === "sv" ? (ex.coach || (S.expect ? actLine(S.expect[0]) : "")) : "");
+    if (ex.setup) makeGroup(ex.setup, "g1");
     S.sig = null; S.wasUp = false; S.upT = 0;
     const tShow = now();
     await sleep(1000 / SPEED);
@@ -383,7 +616,7 @@ async function run() {
     } else {
       for (;;) {
         if (S.sig !== null) { how = "voice"; break; }
-        if (kind !== "intro" && S.wasUp && now() - tGo > 1 && performance.now() - S.upT > 1500 / SPEED) { how = "hands down"; break; }
+        if (MODE !== "sv" && kind !== "intro" && S.wasUp && now() - tGo > 1 && performance.now() - S.upT > 1500 / SPEED) { how = "hands down"; break; }
         if (now() - tShow > 180) { how = "timeout"; break; }
         await sleep(50);
       }
@@ -394,11 +627,12 @@ async function run() {
       const box = S.box ? { box: S.box, ids: dst.box } : dst;
       REC.steps.push({ t: +tGo.toFixed(4), t_show: +tShow.toFixed(4), t_done: +now().toFixed(4), step: i + 1, kind, id: iid, txt,
         dur: +(now() - tGo).toFixed(2), how, sig, bx: it ? it.x : null, by: it ? it.y : null,
-        sx: it ? it.x + SX : null, sy: it ? it.y + SY : null, hit: it ? it.hit : null, dst: box || null, view: [1.0, SX, SY] });
+        sx: it ? it.x + SX : null, sy: it ? it.y + SY : null, hit: it ? it.hit : null, dst: box || null, view: [1.0, SX, SY],
+        mode: MODE, ex: st[5] || null, success: S.done, acts_ok: S.expect ? S.ei : null, stat: S.svStat });
     }
     if (sig === "again") continue;
     if (sig === "back") { i = Math.max(0, i - 1); continue; }
-    S.txt = sig === "skip" ? "Skipped" : "Got it"; S.ok = true; S.hint = ""; S.step = null; S.trail = {};
+    S.txt = sig === "skip" ? "Skipped" : "Got it"; S.ok = true; S.hint = ""; S.step = null; S.trail = {}; coach("");
     await sleep(350 / SPEED); resetF();
     await sleep(500 / SPEED);
     i++;
@@ -412,25 +646,59 @@ for (const b of document.querySelectorAll("[data-s]")) b.onclick = () => signal(
 // ---------------------------------------------------------------- voice on the phone mic (Safari speech, on device where iOS allows)
 const WORDS = [["one more time", "again"], ["do it again", "again"], ["go back", "back"], ["skip it", "skip"], ["got it", "next"],
   ["done", "next"], ["yes", "next"], ["yeah", "next"], ["next", "next"], ["ready", "next"], ["again", "again"], ["skip", "skip"], ["back", "back"]];
+// spoken commands (point and say). "break out" is two words, "note" takes the words after it until he pauses
+const CMDS = [["break it out", "break out"], ["break out", "break out"], ["select", "select"], ["this one", "select"], ["delete", "delete"],
+  ["remove", "delete"], ["undo", "undo"], ["add", "add"], ["move", "move"], ["here", "here"], ["combine", "combine"], ["note", "note"]];
+const NOTE_PAUSE = 1400;
+function hear(words, final, j) {
+  // words: whole transcript of result j so far. Commands are taken once each, in order, from the new words only.
+  REC.speech.push([+now().toFixed(3), j, final ? 1 : 0, words]);
+  const ws = words.split(/\s+/).filter(Boolean), st = hear.st[j] || (hear.st[j] = { used: 0, note: null });
+  if (st.note) {                              // collecting the words of a note
+    st.note.text = ws.slice(st.note.from).join(" "); st.note.last = performance.now();
+    if (final) { command("note", st.note.text); hear.noteOpen = null; st.note = null; st.used = ws.length; }
+    return;
+  }
+  let k = st.used, ran = false;
+  while (k < ws.length) {
+    const rest = ws.slice(k).join(" ") + " ";
+    const c = CMDS.find(([w]) => rest.startsWith(w + " "));
+    if (c && k - st.used > 1) { st.talky = true; break; }   // a command word inside a sentence is just talk ("move over here later")
+    if (c && !st.talky) {
+      const n = c[0].split(" ").length;
+      if (c[1] === "note") { st.note = { from: k + n, text: "", last: performance.now() }; hear.noteOpen = st; st.used = ws.length; return; }
+      command(c[1]); ran = true; k += n; st.used = k; continue;
+    }
+    k++;
+    if (k - st.used > 1) { st.talky = true; break; }
+  }
+  if (!ran) {                                 // pacing words only as a short phrase on their own
+    const tail = ws.slice(-3).join(" ");
+    const hit = WORDS.find(([w]) => (" " + tail + " ").includes(" " + w + " ") && (MODE !== "sv" || !["yes", "yeah", "got it", "ready"].includes(w)));
+    const timed = MODE === "sv" && S.step && S.step[3];
+    if (hit && !timed && ws.length - st.used <= 4 && !st.paced) { st.paced = true; S.heard = hit[0]; S.heardT = performance.now(); signal(hit[1]); }
+  }
+}
+hear.st = {};
+setInterval(() => {                           // a pause ends a note even before Safari calls it final
+  const st = hear.noteOpen;
+  if (st && st.note && st.note.text && performance.now() - st.note.last > NOTE_PAUSE) { command("note", st.note.text); st.note = null; hear.noteOpen = null; }
+}, 200);
 function listen() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { S.heard = "no voice here, use the buttons"; S.heardT = performance.now() + 4000; return; }
   const r = new SR(); r.continuous = true; r.interimResults = true; r.lang = "en-US";
-  const used = new Set();
   r.onresult = (e) => {
     for (let j = e.resultIndex; j < e.results.length; j++) {
-      const key = j + ":" + (listen.gen || 0);
-      if (used.has(key)) continue;
-      const words = e.results[j][0].transcript.toLowerCase().replace(/[^a-z ]/g, " ").trim();
-      const tail = words.split(/\s+/).slice(-3).join(" ");
-      const hit = WORDS.find(([w]) => (" " + tail + " ").includes(" " + w + " "));
-      if (hit && words.split(/\s+/).length <= 4) { used.add(key); S.heard = hit[0]; S.heardT = performance.now(); signal(hit[1]); }
+      const words = e.results[j][0].transcript.toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+      hear(words, e.results[j].isFinal, (listen.gen || 0) + ":" + j);
     }
   };
-  r.onend = () => { listen.gen = (listen.gen || 0) + 1; used.clear(); if (running || !REC.t0) setTimeout(() => { try { r.start(); } catch (_) {} }, 200); };
+  r.onend = () => { listen.gen = (listen.gen || 0) + 1; if (running || !REC.t0) setTimeout(() => { try { r.start(); } catch (_) {} }, 200); };
   r.onerror = () => {};
   try { r.start(); } catch (_) {}
 }
+window.__hear = hear;
 
 // ---------------------------------------------------------------- finish and hand over the files
 let files = [];
@@ -438,11 +706,11 @@ async function finish() {
   running = false; S.txt = ""; $("bar").hidden = true;
   if (REC.rec && REC.rec.state !== "inactive") { await new Promise((res) => { REC.rec.onstop = res; REC.rec.stop(); }); }
   stream && stream.getTracks().forEach((t) => t.stop());
-  const sess = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15).replace("T", "-") + "-phone-drill";
+  const sess = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15).replace("T", "-") + (MODE === "sv" ? "-shapes-voice" : "-phone-drill");
   const meta = { session: sess, source: "phone", ua: navigator.userAgent, reach: REACH, tune: TUNE, mime: REC.mime,
     screen: [W, H], sheet: [SX, SY], route: ROUTE, items: ITEMS.map(({ id, x, y, hit }) => ({ id, x, y, hit })),
-    steps: STEPS, video_w: $("video").videoWidth, video_h: $("video").videoHeight, orientation: screen.orientation?.type || "", fps: FPS.log, stalls: FPS.stalls };
-  const bundle = JSON.stringify({ v: 1, meta, steps: REC.steps, frames: REC.frames });
+    mode: MODE, lookback: LOOKBACK, steps: STEPS, video_w: $("video").videoWidth, video_h: $("video").videoHeight, orientation: screen.orientation?.type || "", fps: FPS.log, stalls: FPS.stalls };
+  const bundle = JSON.stringify({ v: 1, meta, steps: REC.steps, frames: REC.frames, voice: REC.voice, speech: REC.speech });
   files = [new File([bundle], sess + ".json", { type: "application/json" })];
   if (REC.chunks.length) {
     const ext = REC.mime.includes("mp4") ? ".mp4" : ".webm";
@@ -460,6 +728,9 @@ $("share").onclick = async () => {
   try { if (navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, title: "Hand training" }); else $("links").scrollIntoView(); }
   catch (_) {}
 };
-$("go").onclick = start;
+function pick(m) { MODE = m; STEPS = m === "sv" ? STEPS_SV : STEPS_FULL; window.__drill.STEPS = STEPS; start(); }
+$("go").onclick = () => pick("full");
+$("go2").onclick = () => pick("sv");
+if (params.get("mode") === "sv") { MODE = "sv"; STEPS = STEPS_SV; }
 window.__drill = { signal, S, cur, REC, handsFromResult, onHands, STEPS };
 window.__drillF = F;

@@ -37,9 +37,11 @@ html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;background:#DCE
 </div>
 <div id="start">
   <h1>Hand training</h1>
-  <p>Runs only on this phone. Turn the phone sideways and prop it up facing you, then mirror it to the TV if you like.
-     Each step waits for you: say <b>done</b> or <b>yes</b> to go on (or tap Done). <b>Again</b>, <b>skip</b> and <b>back</b> work too.</p>
-  <button class="big" id="go">Start</button>
+  <p>Turn the phone sideways, prop it up facing you, then mirror it to the TV.
+     Every step tells you what to do and what to say. When the line turns green, say <b>done</b>.
+     <b>Again</b>, <b>skip</b> and <b>back</b> work too, or use the buttons on the right.</p>
+  <button class="big" id="go2">Shapes and voice (new, 5 min)</button>
+  <button class="ghost" id="go">Full hand drill (47 steps)</button>
   <div id="msg"></div>
 </div>
 <div id="end" hidden>
@@ -48,6 +50,6 @@ html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;background:#DCE
   <button class="big" id="share">Send recording</button>
   <div id="links"></div>
 </div>
-<script type="module" src="drill.js?v=20261218e"></script>
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+<script type="module" src="drill.js?v=20261219b"></script>
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{});const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!document.getElementById("start").hidden&&!document.getElementById("go2").disabled)location.reload();});}</script>
 </body></html>
