@@ -645,7 +645,7 @@ const TEST = [
   "Say \u201cStark off\u201d. Back to the logo. Stop mirroring. Hold the logo for 1 second to get back to Line up.",
   "Tap Send test files, pick AirDrop to your MacBook or Save to Files, then tell the thread it's there.",
 ];
-$("tCmd").onclick = () => sheet("cmd"); $("tTest").onclick = () => sheet("test"); $("sheetX").onclick = () => ($("sheet").hidden = true);
+$("tBack").onclick = () => { location.href = "index.html#p4"; }; $("tCmd").onclick = () => sheet("cmd"); $("tTest").onclick = () => sheet("test"); $("sheetX").onclick = () => ($("sheet").hidden = true);
 
 // ---------------------------------------------------------------- Ready, touch, end
 async function ready() {
