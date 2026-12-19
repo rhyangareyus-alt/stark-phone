@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Training">
+<title>Hand training</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+@font-face{font-family:'Funnel Display';src:url(fonts/FunnelDisplay-ExtraBold.ttf);font-weight:800}
+@font-face{font-family:'Host Grotesk';src:url(fonts/HostGrotesk-Regular.ttf);font-weight:400 600}
+@font-face{font-family:'Spline Sans Mono';src:url(fonts/SplineSansMono-Regular.ttf)}
+html,body{margin:0;height:100%;position:fixed;inset:0;width:100%;background:#DCE6E8;overflow:hidden;font-family:'Host Grotesk',system-ui,sans-serif;color:#0E1C21;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#cv{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
+#video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
+.bar{position:fixed;right:max(12px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px}
+.bar button{height:44px;width:70px;padding:0;border-radius:14px;border:1.5px solid #0B6E7860;border-top:3px solid #fff;background:#FFFFFFC0;font:600 16px inherit;color:#0E1C21}
+.bar button.go{background:#0E1C21;color:#fff;border:0;height:70px}
+#start,#end{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#DCE6E8F2;text-align:center;padding:24px}
+#start[hidden],#end[hidden],.bar[hidden]{display:none}
+#start h1,#end h1{margin:0;font-size:30px}
+#start p,#end p{margin:0;max-width:560px;font-size:17px;line-height:1.35;color:#30454B}
+.big{height:60px;min-width:260px;border-radius:18px;border:0;background:#0E1C21;color:#fff;font:600 19px inherit}
+.ghost{height:50px;min-width:200px;border-radius:16px;border:1.5px solid #0B6E7860;background:#FFFFFF90;font:600 16px inherit;color:#0E1C21}
+#msg{font:14px 'Spline Sans Mono',monospace;color:#0B6E78}
+#links a{display:block;margin:6px;color:#0B6E78;font:600 16px inherit}
+</style></head>
+<body>
+<canvas id="cv"></canvas>
+<video id="video" playsinline muted></video>
+<div class="bar" id="bar" hidden>
+  <button class="go" data-s="next">Done</button><button data-s="again">Again</button><button data-s="skip">Skip</button>
+  <button data-s="back">Back</button><button data-s="stop">Stop</button>
+</div>
+<div id="start">
+  <h1>Hand training</h1>
+  <p>Runs only on this phone. Turn the phone sideways and prop it up facing you, then mirror it to the TV if you like.
+     Each step waits for you: say <b>done</b> or <b>yes</b> to go on (or tap Done). <b>Again</b>, <b>skip</b> and <b>back</b> work too.</p>
+  <button class="big" id="go">Start</button>
+  <div id="msg"></div>
+</div>
+<div id="end" hidden>
+  <h1>Done. Thank you.</h1>
+  <p>Tap Send and pick your MacBook (AirDrop) or Save to Files, then drop the files in the Claude thread.</p>
+  <button class="big" id="share">Send recording</button>
+  <div id="links"></div>
+</div>
+<script type="module" src="drill.js?v=20261218e"></script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+</body></html>
